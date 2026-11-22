@@ -185,6 +185,12 @@ def build(out):
         apply_models(fp, p["fp"], p["ref"])
         fp.Reference().SetTextSize(V(0.8, 0.8)); fp.Reference().SetTextThickness(mm(0.12))
         fp.Value().SetVisible(False)
+        for fld in fp.GetFields():                                # every field (LCSC number, description ...): none printed on the board
+            fld.SetVisible(False)
+        fp.Reference().SetVisible(False)                          # no text on the board (the reference designators are in the schematic and the BOM); step 27
+        for g in list(fp.GraphicalItems()):                       # the footprints' own free text (value / ref markers, pin names)
+            if g.GetClass() in ("PCB_TEXT", "PCB_TEXTBOX") and g.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS):
+                fp.Remove(g)
         if bottom:
             for f in fp.GetFields():
                 f.SetMirrored(True)

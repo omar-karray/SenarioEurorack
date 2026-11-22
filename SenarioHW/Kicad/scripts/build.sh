@@ -13,6 +13,10 @@ python3 -I "$HERE/gen_placeholder_models.py" "$OUT/models"
 python3 -I "$HERE/gen_project.py" "$OUT"
 python3 -I "$HERE/gen_schematic.py" "$OUT"
 "$KICAD_PY" -I "$HERE/gen_pcb.py" "$OUT/Senario.kicad_pcb" 2>&1 | grep -v 'wxApp'
+for try in 1 2 3; do                                                  # back placement pass (simulated annealing on the SMD parts of the back, see place_back.py), deterministic
+  if "$KICAD_PY" -I "$HERE/place_back.py" "$OUT/Senario.kicad_pcb" 3000000 2>&1 | grep -v 'wxApp' | tee /tmp/place_back.log | grep -q 'back placement saved'; then grep -E 'HPWL|worst' /tmp/place_back.log; break; fi
+  [ "$try" = 3 ] && { echo "place_back.py failed 3 times" >&2; exit 1; }
+done
 for try in 1 2 3; do                                                  # pcbnew crashes now and then when it saves a board: retry
   if "$KICAD_PY" -I "$HERE/gen_faceplate.py" 2>&1 | grep -v 'wxApp' | grep -q 'FACEPLATE1 on the board'; then echo "faceplate ok"; break; fi
   [ "$try" = 3 ] && { echo "gen_faceplate.py failed 3 times" >&2; exit 1; }
