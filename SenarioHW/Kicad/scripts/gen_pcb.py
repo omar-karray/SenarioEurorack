@@ -28,6 +28,7 @@ tomm = pcbnew.ToMM
 RAIL_NETS = POWER_NETS | {"+12V_IN", "-12V_IN", "+12V_FB", "-12V_FB", "-10V_REF", "DSY_VIN", "VCOM_SEED", "VCOM_EXT"}
 
 board = pcbnew.BOARD()
+board.SetCopperLayerCount(4)                              # 4 layers (JLC04161H-7628): F.Cu signal, In1.Cu GND plane, In2.Cu GND plane, B.Cu signal; see add_planes.py
 _nets = {}
 
 

@@ -8,7 +8,7 @@
 		(at 0 0 0)
 		(layer "F.SilkS")
 		(hide yes)
-		(uuid "bf732c77-0fb1-4a11-b686-83a601b2b78e")
+		(uuid "d2a95799-ec47-466e-9c0f-fd2e4dbb762f")
 		(effects
 			(font
 				(size 1 1)
@@ -20,7 +20,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "7b95fa9b-03a0-4fed-a12a-b14c0e47b65a")
+		(uuid "ef181260-bd5f-42b2-9a24-a390e4609f22")
 		(effects
 			(font
 				(size 1 1)
