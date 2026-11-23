@@ -23,7 +23,7 @@ import netroles as NR
 import toolenv as TE
 
 KDIR = Path(__file__).resolve().parent.parent
-STAGES = [("s1", "power", False), ("s1b", "power", True), ("s2", "audio", True), ("s3", "signals", True), ("s3b", "signals", True), ("s3c", "signals", True)]      # (name, DSN stage, narrow classes); s3b, s3c = second passes (each rips up the open signal nets of the board it starts from), see below
+STAGES = [("s1", "power", False), ("s1b", "power", True), ("s2", "audio", True), ("s3", "signals", True), ("s3b", "signals", True), ("s3c", "signals", True), ("s3d", "signals", True)]      # (name, DSN stage, narrow classes); s3b, s3c, s3d = second passes (each rips up the open signal nets of the board it starts from), see below
 BAD = ("clearance", "shorting_items", "hole_clearance", "copper_edge_clearance")
 
 ap = argparse.ArgumentParser()
@@ -86,7 +86,7 @@ if not board.exists():                               # step 0: fan-out stubs of 
         sys.exit("[s0] some pad has no room for its stub: stop (check_flow.py says which)")
 for name, dsn_stage, narrow in STAGES[names.index(a.first):names.index(a.last) + 1]:
     inp = OUT / f"{name}_in.kicad_pcb"
-    if name in ("s3b", "s3c"):                       # second pass: rip up the unfinished SIGNAL nets of s3 (the rails and the stubs stay: ripping up an unfinished rail made it worse), then route the whole stage again
+    if name in ("s3b", "s3c", "s3d"):                       # second pass: rip up the unfinished SIGNAL nets of s3 (the rails and the stubs stay: ripping up an unfinished rail made it worse), then route the whole stage again
         r = run([TE.KICAD_PY, "-I", "scripts/route_stage.py", "ripup", str(board), str(inp), str(board.with_name(board.name.replace("_out.kicad_pcb", "_drc.json"))), "signals"])        # the DRC report of the board the pass starts from
         print(f"[{name}] " + next((l for l in r.stdout.splitlines() if l.startswith("ripped")), r.stdout[-200:] + r.stderr[-200:])[:200], flush=True)
     else:
