@@ -8,6 +8,7 @@ The obstacle model is layer aware: a track on F.Cu is stopped only by copper on 
 Obstacle boxes carry a tag:  None = blocks everything (NPTH);  "NET" = copper of that net: blocks every other net;  ("blk", "NET") = a drill or a via of that net: blocks every via and every track of another net,
 but a track of the same net may touch it.  And a layer: "F" / "B" / None (both)."""
 import math
+import os
 from collections import defaultdict
 
 import pcbnew
@@ -15,6 +16,8 @@ import pcbnew
 mm, tomm = pcbnew.FromMM, pcbnew.ToMM
 CLEAR = 0.2
 EDGE = 1.0
+VIA_D = float(os.environ.get("PLANE_VIA_D", "0.6"))                   # pad of the plane stub vias; the hole is VIA_DRILL (JLC's no-surcharge via is 0.45 pad / 0.3 hole)
+VIA_DRILL = 0.3
 CELL = 4.0
 HOLE_RING = 0.45                                       # hole to hole: a via drill keeps this far from any other drill edge
 STUB_DISTS = (0.9, 1.2, 1.5, 1.9, 2.3, 2.8, 3.4, 4.0)

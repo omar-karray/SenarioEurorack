@@ -1,45 +1,31 @@
 #!/usr/bin/env python3
 """Staged routing: power first, then audio / CV, then the other signals (each stage is one Freerouting job on the board the stage before left).
 
-  route_stage.py prep  in.kicad_pcb out.kicad_pcb              GND stubs: every SMD GND pad gets a short stub and a via to the two GND planes (fixed from now on)
+  route_stage.py prep  in.kicad_pcb out.kicad_pcb              plane stubs: every SMD GND / +3V3 pad gets a short track to a via or to a same-net pad (stubplan.py); fixed from now on
   route_stage.py dsn   board.kicad_pcb out.dsn STAGE           lock every track / via of the board (Freerouting must not rip them up), export the DSN, keep only the nets of STAGE
   route_stage.py ses   board.kicad_pcb in.ses out.kicad_pcb    import the stage's session into the board that exported the DSN
-  route_stage.py nets  STAGE                                   print the nets of the stage
+  route_stage.py nets  board.kicad_pcb STAGE                   print the nets that stay routable in the stage
 
-STAGE = power (rails + GND) | audio (+ the audio / CV nets) | signals (everything). The nets of a stage that is not asked for yet are removed from the DSN (their pads stay as obstacles).
+STAGE = power (plane nets + rails) | audio (+ the audio / CV nets) | signals (everything); netroles.py says which net is which. The nets of a stage that is not asked for yet are removed from the DSN (their pads stay as obstacles).
 Run with KiCad's Python from SenarioHW/Kicad."""
-import math
 import re
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 import pcbnew
-sys.path.insert(0, str(__import__('pathlib').Path(__file__).parent))
+
+sys.path.insert(0, str(Path(__file__).parent))
+import netroles as NR
+import stubplan as SP
 
 mm, tomm = pcbnew.FromMM, pcbnew.ToMM
-RAILS = ["+3V3", "+3V3A", "+12V", "+12V_FB", "+12V_IN", "+5V", "+5V_LED", "+5V_USB", "-10V_REF", "-12V", "-12V_FB", "-12V_IN", "DSY_VIN", "+5V_LDO"]
-AUDIO = re.compile(r"^(AIN|AOUT|CVIN|CVO|CVOUT|SIN_|SOL_|SOR_|SEED_IN|SEED_OUT|EXT_IN|EXT_OUT|E[01]_|X[01]_|VCOM|CV_IN_|CV_OUT_)")
-import os
-VIA_D, VIA_DRILL, CLEAR, EDGE = float(os.environ.get("PLANE_VIA_D", "0.6")), 0.3, 0.2, 1.0       # PLANE_VIA_D: pad of the plane stub vias (0.3 hole; JLC's no-surcharge via is 0.45 pad / 0.3 hole)
-
-
-def stage_nets(board_nets, stage):
-    """nets that stay routable in this stage"""
-    out = {"GND"} | set(RAILS)
-    if stage in ("audio", "signals"):
-        out |= {n for n in board_nets if AUDIO.match(n)}
-    if stage == "signals":
-        out |= set(board_nets)
-    return out & set(board_nets) if stage != "signals" else set(board_nets)
+PLANE_NETS = NR.PLANE_NETS
+VIA_D, VIA_DRILL = SP.VIA_D, SP.VIA_DRILL
 
 
 def net_names(b):
     return sorted({p.GetNetname() for p in b.GetPads() if p.GetNetname()})
-
-
-import stubplan as SP
-
-PLANE_NETS = ("GND", "+3V3")          # nets that have a plane: In1 / In4 GND, In3 +3V3; every SMD pad of them gets a stub (a track to a new via or to a same-net anchor)
 
 
 def prep(src, dst):
@@ -141,7 +127,7 @@ def dsn(src, dst, stage):
     for t in b.GetTracks():
         t.SetLocked(True)
     names = net_names(b)
-    keep = stage_nets(names, stage)
+    keep = NR.stage_nets(names, stage)
     tmp = dst + ".full"
     ok = pcbnew.ExportSpecctraDSN(b, tmp)
     text = open(tmp).read()
@@ -184,4 +170,4 @@ if __name__ == "__main__":
     elif mode == "ses":
         ses(sys.argv[2], sys.argv[3], sys.argv[4])
     elif mode == "nets":
-        print("see stage_nets()")
+        print("\n".join(sorted(NR.stage_nets(net_names(pcbnew.LoadBoard(sys.argv[2])), sys.argv[3]))))

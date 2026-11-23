@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Back-side (bottom) placement pass: simulated annealing on the SMD parts of the back, run after gen_pcb.py (build.sh does it).
 
-gen_pcb.py puts every back part next to what it connects to with a greedy ring search (legal, but only locally good). This pass starts from that legal placement and moves / turns the parts to
-shorten the wiring, keeping the blocks together only loosely:
+gen_pcb.py puts every back part next to what it connects to with a greedy ring search (locally good, but packed tighter than GAP in places: some pairs are 0.35 mm apart). This pass first LEGALISES that start
+(every part that breaks GAP or an obstacle moves to the nearest legal place, out to 30 mm, repeated until stable), then moves / turns the parts to shorten the wiring, keeping the blocks together only loosely:
 
   cost = sum over signal nets of the half-perimeter wire length of the pads (rails and GND are planes / pours: not counted)
        + DECOUPLE * distance from each bypass / rail-only part to the nearest rail pad of the IC of its block it serves
@@ -11,7 +11,8 @@ shorten the wiring, keeping the blocks together only loosely:
   moves: small shifts, jumps next to a connected part, quarter turns, swaps of two parts with the same footprint. A move is legal only if the part's courtyard keeps clear of the other back parts,
   of every through-hole pad / hole of the front parts (inflated 0.5 mm), of the Seed module and its sockets, of the bus header, and stays 0.8 mm inside the board.
 
-Fixed: U_SEED1, the five Seed sockets, J_PWR1 and every back part with a through-hole pad. Deterministic (seed 1).
+Fixed: U_SEED1, the five Seed sockets, J_PWR1 and every back part with a through-hole pad. Deterministic: seed 1, parts taken in the order of their reference (the footprint order of a freshly generated
+file changes from run to run). At the end an AUDIT checks every pair of parts against GAP with the placer's own boxes and prints the count (0 is the goal).
 Run with KiCad's Python from SenarioHW/Kicad:  place_back.py [board.kicad_pcb] [iterations]
 """
 import math
@@ -24,6 +25,7 @@ import pcbnew
 
 sys.path.insert(0, str(Path(__file__).parent))
 import design as D
+import netroles as NR
 
 KDIR = Path(__file__).resolve().parent.parent
 BOARD_FILE = Path(sys.argv[1]) if len(sys.argv) > 1 else KDIR / "Senario.kicad_pcb"
@@ -34,7 +36,6 @@ GAP = 0.6                       # extra gap between courtyards: routing room (th
 THT_INFL = 0.5                  # a body may not sit within this of a through-hole pad of the front parts
 DECOUPLE = 5.0                  # weight (per mm) of the bypass parts to their IC
 COHESION = 0.12                 # weight (per mm) of the soft block pull
-RAIL_PREFIX = ("+", "-", "DSY", "VCOM", "GND")
 mm = pcbnew.FromMM
 tomm = pcbnew.ToMM
 V = lambda x, y: pcbnew.VECTOR2I(mm(x), mm(y))
@@ -47,7 +48,7 @@ FIXED_REFS = {"U_SEED1", "J_PWR1", "J_SEED_A", "J_SEED_B", "J_SEED_C", "J_SEED_D
 
 
 def is_rail(n):
-    return n.startswith(RAIL_PREFIX) or n in ("VCOM_SEED", "VCOM_EXT")
+    return NR.is_rail_for_placement(n)
 
 
 # ---------------------------------------------------------------- read the board
@@ -60,6 +61,8 @@ for ref, f in fps.items():
         fixed_back.append(ref)
     else:
         movable.append(ref)
+movable.sort()                                      # by reference: the footprint order of a freshly generated file changes from run to run, and the annealing picks parts by index
+fixed_back.sort()
 idx = {r: i for i, r in enumerate(movable)}
 N = len(movable)
 
@@ -153,7 +156,7 @@ def rail_pads(i, rail):
 for i, d in enumerate(info):
     if d["ref"].startswith("U"):
         continue
-    nets = {n for n, dx, dy in d["rots"][0][0] if n}
+    nets = sorted({n for n, dx, dy in d["rots"][0][0] if n})
     if any(not is_rail(n) for n in nets):
         continue
     rails = [n for n in nets if is_rail(n) and n != "GND"]
@@ -339,7 +342,7 @@ for k, b in enumerate(obst):
 def legal(i, b):
     if b[0] < EDGE or b[1] < EDGE or b[2] > W - EDGE or b[3] > H - EDGE:
         return False
-    for c in cells(b):
+    for c in cells((b[0] - GAP, b[1] - GAP, b[2] + GAP, b[3] + GAP)):         # the cells of the box grown by the gap: a neighbour GAP away may sit in the next cell
         for k in ogrid.get(c, ()):
             o = obst[k]
             if b[2] > o[0] and b[0] < o[2] and b[3] > o[1] and b[1] < o[3]:
@@ -352,11 +355,14 @@ def legal(i, b):
     return True
 
 
+def boxes_apart(a, b):
+    """two part boxes keep GAP between them (the swap move checks the two swapped parts against each other: the grid has neither of them while they are tested)"""
+    return not (a[2] + GAP > b[0] and a[0] - GAP < b[2] and a[3] + GAP > b[1] and a[1] - GAP < b[3])
+
+
 def local_cost(ids):
     """HPWL of the nets of these parts + their bypass / cohesion terms."""
-    ns = set()
-    for i in ids:
-        ns.update(part_nets[i])
+    ns = list(dict.fromkeys(n for i in ids for n in part_nets[i]))        # in a fixed order: iterating a set of net names changes the float sums from run to run (hash seed)
     c = sum(net_cost(n) for n in ns)
     for i in ids:
         if i in partner:
@@ -380,9 +386,56 @@ for i, cands in partner.items():
 
 update_centres()
 mix0, near0 = rail_metrics()
+
 total0 = sum(net_cost(n) for n in sig_nets)
 dec0 = sum(dec_cost(i) for i in partner) / max(1, len(partner))
 print(f"back parts moved by the optimizer: {N}; signal nets {len(sig_nets)}; HPWL {total0:.0f} mm; mean bypass distance {dec0:.2f} mm ({len(partner)} bypass parts)")
+
+# ---------------------------------------------------------------- legalise the start
+stuck = []
+
+
+def legalize():
+    """the greedy start of gen_pcb.py keeps only 0.35 mm between some parts: move every part that breaks GAP / the obstacles to the nearest legal place (spiral, four turns) before the annealing"""
+    moved = 0
+    for i in range(N):
+        d = info[i]
+        if legal(i, part_box(i)):
+            continue
+        grid_del(i)
+        found = None
+        for ring in range(1, 33 + 44):                   # 0.25 mm rings out to 8 mm, then 0.5 mm rings out to 30 mm: a crowded corner has no legal spot nearby
+            r = ring * 0.25 if ring <= 32 else 8 + (ring - 32) * 0.5
+            n_a = max(8, int(2 * math.pi * r / 0.5))
+            for k in range(n_a):
+                a = 2 * math.pi * k / n_a
+                nx, ny = round((d["x"] + r * math.cos(a)) * 4) / 4, round((d["y"] + r * math.sin(a)) * 4) / 4
+                for rot in (d["rot"], (d["rot"] + 1) % 4, (d["rot"] + 2) % 4, (d["rot"] + 3) % 4):
+                    if legal(i, part_box(i, nx, ny, rot)):
+                        found = (nx, ny, rot)
+                        break
+                if found:
+                    break
+            if found:
+                break
+        if found:
+            d["x"], d["y"], d["rot"] = found
+            moved += 1
+        else:
+            stuck.append(d["ref"])
+        grid_add(i)
+    return moved
+
+
+legalized = 0
+for _pass in range(12):                              # clusters: each part waits for a neighbour that is also too close, so repeat until nothing moves
+    stuck.clear()
+    m = legalize()
+    legalized += m
+    if m == 0 or not stuck:
+        break
+update_centres()
+print(f"{legalized} parts moved to a legal place before the annealing; no legal place within 30 mm for: {stuck}")
 
 # ---------------------------------------------------------------- annealing
 same_fp = defaultdict(list)
@@ -454,7 +507,7 @@ for it in range(ITER):
         grid_del(i)
         grid_del(swap)
         d["x"], d["y"], e["x"], e["y"] = e["x"], e["y"], d["x"], d["y"]
-        if legal(i, part_box(i)) and legal(swap, part_box(swap)):
+        if legal(i, part_box(i)) and legal(swap, part_box(swap)) and boxes_apart(part_box(i), part_box(swap)):
             after = local_cost([i, swap])
             delta = after - before
             ok = delta <= 0 or random.random() < math.exp(-delta / T)
@@ -480,6 +533,13 @@ print(f"after {ITER} moves ({accepted} accepted): HPWL {total1:.0f} mm ({100 * (
 
 worst = sorted(((dec_cost(i), info[i]["ref"], "/".join(info[c[1]]["ref"] if c[0] == "ic" else "front" for c in partner[i][:3])) for i in partner), reverse=True)[:10]
 print("worst bypass distances:", ", ".join(f"{r}->{p} {dd:.1f}" for dd, r, p in worst))
+# ---------------------------------------------------------------- audit: every pair keeps GAP (the placer's own boxes)
+bad_pairs = []
+for i in range(N):
+    for j in range(i + 1, N):
+        if not boxes_apart(part_box(i), part_box(j)):
+            bad_pairs.append((info[i]["ref"], info[j]["ref"]))
+print(f"audit: {len(bad_pairs)} part pairs closer than {GAP} mm by the placer's own boxes" + (f": {bad_pairs[:8]}" if bad_pairs else ""))
 # ---------------------------------------------------------------- write back
 for d in info:
     f = fps[d["ref"]]

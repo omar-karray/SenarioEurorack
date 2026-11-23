@@ -19,21 +19,26 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import toolenv as TE
 
 ap = argparse.ArgumentParser()
 ap.add_argument("dsn")
 ap.add_argument("ses")
 ap.add_argument("--name", default="Senario job")
 ap.add_argument("--layers", required=True, help="comma list, one 1 / 0 per DSN layer in order (F.Cu, In1.Cu, ..., B.Cu): 1 = routable")
-ap.add_argument("--port", type=int, default=59644)
+ap.add_argument("--port", type=int, default=None, help="REST port (default: found from the running Freerouting server)")
 ap.add_argument("--max-minutes", type=float, default=45)
 ap.add_argument("--poll", type=float, default=20)
 a = ap.parse_args()
 
-BASE = f"http://127.0.0.1:{a.port}/v1"
-PROFILE = "6f1c7a0e-5b1e-4f6a-9a53-5e0a1b2c3d4e"        # one fixed profile id for every job of this project: the server shows a job only to the profile that made it, so a later call
+PORT = a.port or TE.freerouting_port()
+BASE = f"http://127.0.0.1:{PORT}/v1"
+PROFILE = TE.FREEROUTING_PROFILE        # one fixed profile id for every job of this project: the server shows a job only to the profile that made it, so a later call
                                                       # (cancel, list, download) from another shell or tool can reach it with the same header
-HEAD = {"Content-Type": "application/json", "Freerouting-Profile-ID": PROFILE, "Freerouting-Environment-Host": "KiCad/10.0"}
+HEAD = {"Content-Type": "application/json", "Freerouting-Profile-ID": PROFILE, "Freerouting-Environment-Host": TE.FREEROUTING_HOST}
 
 
 def call(method, path, body=None):
@@ -70,7 +75,7 @@ checks = {"layers": got == layers, "neckdown off": rs.get("automatic_neckdown") 
           "fanout off": rs.get("fanout", {}).get("enabled") is False, "autorouter on": rs.get("autorouter", {}).get("enabled") is True}
 nl = d.get("input", {}).get("statistics", {}).get("layers", {}).get("total_count")
 checks["DSN layer count"] = nl == len(layers)
-print(f"job id {job} (cancel: curl -X PUT -H 'Freerouting-Profile-ID: {PROFILE}' -H 'Freerouting-Environment-Host: KiCad/10.0' http://127.0.0.1:{a.port}/v1/jobs/{job}/cancel)", flush=True)
+print(f"job id {job} (cancel: curl -X PUT -H 'Freerouting-Profile-ID: {PROFILE}' -H 'Freerouting-Environment-Host: KiCad/10.0' http://127.0.0.1:{PORT}/v1/jobs/{job}/cancel)", flush=True)
 print(f"job {job[:6].upper()} ({a.name}): spec read back: " + ", ".join(f"{k} {'ok' if v else 'WRONG'}" for k, v in checks.items()), flush=True)
 if not all(checks.values()):
     sys.exit(f"spec did not stick (layers asked {layers}, got {got}, DSN has {nl} layers): job NOT started")
