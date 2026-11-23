@@ -5,7 +5,7 @@ import sys
 
 import pcbnew
 
-GAP = 0.6
+GAP = 0.5
 mm = pcbnew.ToMM
 b = pcbnew.LoadBoard(sys.argv[1])
 bb = b.GetBoardEdgesBoundingBox()

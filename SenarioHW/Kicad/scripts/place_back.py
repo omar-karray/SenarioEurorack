@@ -8,15 +8,16 @@ gen_pcb.py puts every back part next to what it connects to with a greedy ring s
        + DECOUPLE * distance from each bypass / rail-only part to the nearest rail pad of the IC of its block it serves
        + COHESION * distance of each part to the centre of its block (to the bus header for the power block): weak, so a part may leave its block for a better place.
        + RAIL_ATT * distance of each rail pad to the nearest pad of its own rail + RAIL_REP * closeness of pads of other rails (rail clustering: each rail gets a region for a pour / plane; env RAIL_ATT, RAIL_REP, 0 = off)
-  moves: small shifts, jumps next to a connected part, quarter turns, swaps of two parts with the same footprint. A move is legal only if the part's courtyard keeps clear of the other back parts,
+  moves: small shifts, jumps next to a connected part, quarter turns, swaps of two parts with the same footprint. A move is legal only if the part's courtyard keeps GAP (0.5 mm) from the other back parts,
   of every through-hole pad / hole of the front parts (inflated 0.5 mm), of the Seed module and its sockets, of the bus header, and stays 0.8 mm inside the board.
 
-Fixed: U_SEED1, the five Seed sockets, J_PWR1 and every back part with a through-hole pad. Deterministic: seed 1, parts taken in the order of their reference (the footprint order of a freshly generated
+Fixed: U_SEED1, the five Seed sockets, J_PWR1 and every back part with a through-hole pad. Deterministic: seed 8 (best of 8 seeds on 2026-11-23: least crowding, mean bypass distance 4.35 mm; env SEED), parts taken in the order of their reference (the footprint order of a freshly generated
 file changes from run to run). At the end an AUDIT checks every pair of parts against GAP with the placer's own boxes and prints the count (0 is the goal).
 Run with KiCad's Python from SenarioHW/Kicad:  place_back.py [board.kicad_pcb] [iterations]
 """
 import math
 import random
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -32,15 +33,20 @@ BOARD_FILE = Path(sys.argv[1]) if len(sys.argv) > 1 else KDIR / "Senario.kicad_p
 ITER = int(sys.argv[2]) if len(sys.argv) > 2 else 260000
 W, H = D.BOARD["w"], D.BOARD["h"]
 EDGE = 0.8                      # keep-out from the board edge
-GAP = 0.6                       # extra gap between courtyards: routing room (the courtyards already carry their own margin)
+GAP = 0.5                       # HARD minimum between two back parts (courtyard + pads boxes; JLC assembly needs 0.3): the routing room comes from the soft spacing SOFT / SOFT_IC
 THT_INFL = 0.5                  # a body may not sit within this of a through-hole pad of the front parts
-DECOUPLE = 5.0                  # weight (per mm) of the bypass parts to their IC
-COHESION = 0.12                 # weight (per mm) of the soft block pull
+import os
+DECOUPLE = float(os.environ.get("DECOUPLE", "20.0"))        # weight (per mm) of the bypass parts to their IC (20: measured, see the placement experiments of 2026-11-23: mean bypass distance 4.9 mm against 6.0 at 5)
+COHESION = float(os.environ.get("COHESION", "0.12"))       # weight (per mm) of the soft block pull
+SPREAD = float(os.environ.get("SPREAD", "3.0"))            # weight (per mm of missing space) of the soft spacing: routing room around every part, 0 = off
+SOFT = float(os.environ.get("SOFT", "1.2"))                # soft spacing between two parts (mm); the hard minimum is GAP
+SOFT_IC = float(os.environ.get("SOFT_IC", "2.0"))          # soft spacing when one of the two is an IC (pins on all sides need escape room)
+SOFT_BYPASS = float(os.environ.get("SOFT_BYPASS", "0.7"))  # soft spacing between a bypass capacitor and the IC it serves: it belongs close, so no push away
 mm = pcbnew.FromMM
 tomm = pcbnew.ToMM
 V = lambda x, y: pcbnew.VECTOR2I(mm(x), mm(y))
 
-random.seed(1)
+random.seed(int(__import__("os").environ.get("SEED", "8")))
 board = pcbnew.LoadBoard(str(BOARD_FILE))
 block_of = {p["ref"]: p["block"] for p in D.PARTS}
 
@@ -153,9 +159,19 @@ def rail_pads(i, rail):
     return [(d["x"] + dx, d["y"] + dy) for nn, dx, dy in d["rots"][d["rot"]][0] if nn == rail]
 
 
+value_of = {p["ref"]: p["value"] for p in D.PARTS}
+
+
+def farads(v):
+    m = re.match(r"^\s*([0-9.]+)\s*([pnuµ]?)F", v or "")
+    return float(m.group(1)) * {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "": 1.0}[m.group(2)] if m else None
+
+
 for i, d in enumerate(info):
-    if d["ref"].startswith("U"):
+    if not d["ref"].startswith("C"):                  # only capacitors are bypass parts (a diode or a ferrite bead of the supply input is not pulled to an IC)
         continue
+    if block_of.get(d["ref"]) == "power" and (farads(value_of.get(d["ref"])) or 0) > 1.1e-6:
+        continue                                      # the bulk capacitors of the supply input filter the header, not one chip
     nets = sorted({n for n, dx, dy in d["rots"][0][0] if n})
     if any(not is_rail(n) for n in nets):
         continue
@@ -355,6 +371,33 @@ def legal(i, b):
     return True
 
 
+def box_dist(a, b):
+    dx, dy = max(a[0] - b[2], b[0] - a[2], 0.0), max(a[1] - b[3], b[1] - a[3], 0.0)
+    return math.hypot(dx, dy)
+
+
+def crowd(i):
+    """missing space around part i: sum over the parts j nearer than their soft spacing of (soft - distance); the pair counts once for the part that is being moved"""
+    b = part_box(i)
+    ic_i = info[i]["ref"].startswith("U")
+    m = SOFT_IC
+    seen = set()
+    tot = 0.0
+    for c in cells((b[0] - m, b[1] - m, b[2] + m, b[3] + m)):
+        for j in grid.get(c, ()):
+            if j == i or j in seen:
+                continue
+            seen.add(j)
+            if (i, j) in bypass_pairs or (j, i) in bypass_pairs:
+                soft = SOFT_BYPASS
+            else:
+                soft = SOFT_IC if (ic_i or info[j]["ref"].startswith("U")) else SOFT
+            d = box_dist(b, part_box(j))
+            if d < soft:
+                tot += soft - d
+    return tot
+
+
 def boxes_apart(a, b):
     """two part boxes keep GAP between them (the swap move checks the two swapped parts against each other: the grid has neither of them while they are tested)"""
     return not (a[2] + GAP > b[0] and a[0] - GAP < b[2] and a[3] + GAP > b[1] and a[1] - GAP < b[3])
@@ -369,6 +412,8 @@ def local_cost(ids):
             c += DECOUPLE * dec_cost(i)
         c += COHESION * coh_cost(i)
         c += rail_cost(i)
+        if SPREAD:
+            c += SPREAD * crowd(i)
     # the bypass parts of an IC that moves
     for j in ids:
         if j in ic_users:
@@ -384,6 +429,7 @@ for i, cands in partner.items():
         if kind == "ic" and i not in ic_users[j]:
             ic_users[j].append(i)
 
+bypass_pairs = {(i, j) for i, cands in partner.items() for kind, j, r in cands if kind == "ic"}      # (bypass part, IC it serves)
 update_centres()
 mix0, near0 = rail_metrics()
 
@@ -404,12 +450,13 @@ def legalize():
             continue
         grid_del(i)
         found = None
-        for ring in range(1, 33 + 44):                   # 0.25 mm rings out to 8 mm, then 0.5 mm rings out to 30 mm: a crowded corner has no legal spot nearby
-            r = ring * 0.25 if ring <= 32 else 8 + (ring - 32) * 0.5
-            n_a = max(8, int(2 * math.pi * r / 0.5))
+        radii = [0.05 * k for k in range(1, 11)] + [0.5 + 0.25 * k for k in range(1, 31)] + [8 + 0.5 * k for k in range(1, 45)]     # fine steps first (a pair 0.05 mm short needs a 0.05 mm shift), out to 30 mm
+        for r in radii:
+            n_a = max(8, int(2 * math.pi * r / (0.1 if r <= 0.5 else 0.5)))
+            q = 20 if r <= 0.5 else 4                    # position grid: 0.05 mm for the small corrections, 0.25 mm otherwise
             for k in range(n_a):
                 a = 2 * math.pi * k / n_a
-                nx, ny = round((d["x"] + r * math.cos(a)) * 4) / 4, round((d["y"] + r * math.sin(a)) * 4) / 4
+                nx, ny = round((d["x"] + r * math.cos(a)) * q) / q, round((d["y"] + r * math.sin(a)) * q) / q
                 for rot in (d["rot"], (d["rot"] + 1) % 4, (d["rot"] + 2) % 4, (d["rot"] + 3) % 4):
                     if legal(i, part_box(i, nx, ny, rot)):
                         found = (nx, ny, rot)
@@ -525,14 +572,73 @@ for it in range(ITER):
             grid_add(i)
             grid_add(swap)
 
+# ---------------------------------------------------------------- polish: exhaustive local search, parts with the worst bypass distance first
+POLISH_R = float(os.environ.get("POLISH_R", "3.0"))
+POLISH_SWEEPS = int(os.environ.get("POLISH_SWEEPS", "3"))
+
+
+def polish_part(i):
+    d = info[i]
+    old = (d["x"], d["y"], d["rot"])
+    grid_del(i)
+    best_c, best = local_cost([i]), old
+    centres = [(d["x"], d["y"])]
+    if i in partner:
+        for kind, j, r in partner[i]:
+            if kind == "ic":
+                centres += rail_pads(j, r)[:4]
+    n = int(POLISH_R / 0.25)
+    seen = set()
+    for cx, cy in centres:
+        for ix in range(-n, n + 1):
+            for iy in range(-n, n + 1):
+                nx, ny = round((cx + ix * 0.25) * 4) / 4, round((cy + iy * 0.25) * 4) / 4
+                for rot in range(4):
+                    if (nx, ny, rot) in seen:
+                        continue
+                    seen.add((nx, ny, rot))
+                    if not legal(i, part_box(i, nx, ny, rot)):
+                        continue
+                    d["x"], d["y"], d["rot"] = nx, ny, rot
+                    c = local_cost([i])
+                    if c < best_c - 1e-9:
+                        best_c, best = c, (nx, ny, rot)
+    d["x"], d["y"], d["rot"] = best
+    grid_add(i)
+    rail_sync(i)
+    return best != old
+
+
+polished = 0
+for _sweep in range(POLISH_SWEEPS):
+    update_centres()
+    order = sorted(range(N), key=lambda i: -(dec_cost(i) if i in partner else 0))
+    moved_now = sum(1 for i in order if polish_part(i))
+    polished += moved_now
+    if moved_now == 0:
+        break
+print(f"polish: {polished} part moves in {_sweep + 1} sweeps")
+post = 0
+for _pass in range(6):                               # a part the annealing left in violation (it never found a better legal place) gets a last legalising pass
+    stuck.clear()
+    m = legalize()
+    post += m
+    if m == 0:
+        break
+if post:
+    print(f"{post} parts moved to a legal place after the annealing")
 total1 = sum(net_cost(n) for n in sig_nets)
 dec1 = sum(dec_cost(i) for i in partner) / max(1, len(partner))
 mix1, near1 = rail_metrics()
 print(f"rail clustering (back rail pads): foreign pads within {R_REP} mm per pad {mix0:.2f} -> {mix1:.2f}; distance to the nearest same-rail pad {near0:.2f} -> {near1:.2f} mm")
 print(f"after {ITER} moves ({accepted} accepted): HPWL {total1:.0f} mm ({100 * (total1 - total0) / total0:+.0f} %); mean bypass distance {dec1:.2f} mm")
 
+far5 = sum(1 for i in partner if dec_cost(i) > 5.0)
+print(f"bypass parts farther than 5 mm from their IC: {far5} of {len(partner)}")
 worst = sorted(((dec_cost(i), info[i]["ref"], "/".join(info[c[1]]["ref"] if c[0] == "ic" else "front" for c in partner[i][:3])) for i in partner), reverse=True)[:10]
 print("worst bypass distances:", ", ".join(f"{r}->{p} {dd:.1f}" for dd, r, p in worst))
+crowded = sum(1 for i in range(N) if crowd(i) > 0)
+print(f"spacing: {crowded} of {N} parts have a neighbour nearer than the soft spacing (SPREAD {SPREAD}, soft {SOFT} mm, IC {SOFT_IC} mm); total missing space {sum(crowd(i) for i in range(N)) / 2:.0f} mm")
 # ---------------------------------------------------------------- audit: every pair keeps GAP (the placer's own boxes)
 bad_pairs = []
 for i in range(N):
