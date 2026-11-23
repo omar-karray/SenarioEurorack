@@ -18,7 +18,8 @@ import pcbnew
 mm, tomm = pcbnew.FromMM, pcbnew.ToMM
 RAILS = ["+3V3", "+3V3A", "+12V", "+12V_FB", "+12V_IN", "+5V", "+5V_LED", "+5V_USB", "-10V_REF", "-12V", "-12V_FB", "-12V_IN", "DSY_VIN", "+5V_LDO"]
 AUDIO = re.compile(r"^(AIN|AOUT|CVIN|CVO|CVOUT|SIN_|SOL_|SOR_|SEED_IN|SEED_OUT|EXT_IN|EXT_OUT|E[01]_|X[01]_|VCOM|CV_IN_|CV_OUT_)")
-VIA_D, VIA_DRILL, CLEAR, EDGE = 0.6, 0.3, 0.2, 1.0
+import os
+VIA_D, VIA_DRILL, CLEAR, EDGE = float(os.environ.get("PLANE_VIA_D", "0.6")), 0.3, 0.2, 1.0       # PLANE_VIA_D: pad of the plane stub vias (0.3 hole; JLC's no-surcharge via is 0.45 pad / 0.3 hole)
 
 
 def stage_nets(board_nets, stage):
@@ -33,6 +34,21 @@ def stage_nets(board_nets, stage):
 
 def net_names(b):
     return sorted({p.GetNetname() for p in b.GetPads() if p.GetNetname()})
+
+
+STUB_DISTS = (0.9, 1.2, 1.5, 1.9, 2.3, 2.8, 3.4, 4.0)
+
+
+def find_stub(px, py, layer, net, free, seg_free):
+    """first free via site for a plane stub from the pad at (px, py): rings of 32 directions at STUB_DISTS; free(x, y, r, net) and seg_free(x0, y0, x1, y1, r, net) say whether a disc / the stub is clear"""
+    ang0 = 0 if layer == pcbnew.F_Cu else 0.2
+    for dist in STUB_DISTS:
+        for k in range(32):
+            a = 2 * math.pi * k / 32 + ang0
+            x, y = px + dist * math.cos(a), py + dist * math.sin(a)
+            if free(x, y, VIA_D / 2 + CLEAR, net) and seg_free(px, py, x, y, 0.125, net):
+                return x, y
+    return None
 
 
 PLANE_NETS = ("GND", "+3V3")          # nets that have a plane: In1 / In4 GND, In3 +3V3; every SMD pad of them gets a stub and a via
@@ -104,35 +120,28 @@ def prep(src, dst):
         net = p.GetNetname()
         px, py = tomm(p.GetPosition().x), tomm(p.GetPosition().y)
         layer = pcbnew.B_Cu if p.GetParentFootprint().GetLayer() == pcbnew.B_Cu else pcbnew.F_Cu     # pad.GetLayer() says F.Cu for the pads of a bottom-side part
-        done = False
-        for dist in (0.9, 1.2, 1.5, 1.9, 2.3, 2.8, 3.4, 4.0):
-            ang0 = 0 if layer == pcbnew.F_Cu else 0.2
-            for k in range(32):
-                a = 2 * math.pi * k / 32 + ang0
-                x, y = px + dist * math.cos(a), py + dist * math.sin(a)
-                if free(x, y, VIA_D / 2 + CLEAR, net) and seg_free(px, py, x, y, 0.125, net):
-                    tr = pcbnew.PCB_TRACK(b)
-                    tr.SetStart(pcbnew.VECTOR2I(mm(px), mm(py)))
-                    tr.SetEnd(pcbnew.VECTOR2I(mm(x), mm(y)))
-                    tr.SetWidth(mm(0.25))
-                    tr.SetLayer(layer)
-                    tr.SetNet(nets[net])
-                    b.Add(tr)
-                    v = pcbnew.PCB_VIA(b)
-                    v.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
-                    v.SetViaType(pcbnew.VIATYPE_THROUGH)
-                    v.SetWidth(mm(VIA_D))
-                    v.SetDrill(mm(VIA_DRILL))
-                    v.SetNet(nets[net])
-                    v.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
-                    b.Add(v)
-                    add_box(x - VIA_D / 2 - CLEAR, y - VIA_D / 2 - CLEAR, x + VIA_D / 2 + CLEAR, y + VIA_D / 2 + CLEAR, None)     # a via blocks every net, its own too (hole to hole)
-                    add_box(min(px, x) - 0.125 - CLEAR, min(py, y) - 0.125 - CLEAR, max(px, x) + 0.125 + CLEAR, max(py, y) + 0.125 + CLEAR, net)
-                    stubbed[net] += 1
-                    done = True
-                    break
-            if done:
-                break
+        hit = find_stub(px, py, layer, net, free, seg_free)
+        done = hit is not None
+        if done:
+            x, y = hit
+            tr = pcbnew.PCB_TRACK(b)
+            tr.SetStart(pcbnew.VECTOR2I(mm(px), mm(py)))
+            tr.SetEnd(pcbnew.VECTOR2I(mm(x), mm(y)))
+            tr.SetWidth(mm(0.25))
+            tr.SetLayer(layer)
+            tr.SetNet(nets[net])
+            b.Add(tr)
+            v = pcbnew.PCB_VIA(b)
+            v.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
+            v.SetViaType(pcbnew.VIATYPE_THROUGH)
+            v.SetWidth(mm(VIA_D))
+            v.SetDrill(mm(VIA_DRILL))
+            v.SetNet(nets[net])
+            v.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
+            b.Add(v)
+            add_box(x - VIA_D / 2 - CLEAR, y - VIA_D / 2 - CLEAR, x + VIA_D / 2 + CLEAR, y + VIA_D / 2 + CLEAR, None)     # a via blocks every net, its own too (hole to hole)
+            add_box(min(px, x) - 0.125 - CLEAR, min(py, y) - 0.125 - CLEAR, max(px, x) + 0.125 + CLEAR, max(py, y) + 0.125 + CLEAR, net)
+            stubbed[net] += 1
         if not done:
             unplaced.append(net + " " + p.GetParentFootprint().GetReference() + ":" + p.GetNumber())
     print(f"SMD plane pads with a stub and a via: {dict(stubbed)}; no room for: {len(unplaced)} {unplaced[:30]}")
