@@ -7,6 +7,7 @@ shorten the wiring, keeping the blocks together only loosely:
   cost = sum over signal nets of the half-perimeter wire length of the pads (rails and GND are planes / pours: not counted)
        + DECOUPLE * distance from each bypass / rail-only part to the nearest rail pad of the IC of its block it serves
        + COHESION * distance of each part to the centre of its block (to the bus header for the power block): weak, so a part may leave its block for a better place.
+       + RAIL_ATT * distance of each rail pad to the nearest pad of its own rail + RAIL_REP * closeness of pads of other rails (rail clustering: each rail gets a region for a pour / plane; env RAIL_ATT, RAIL_REP, 0 = off)
   moves: small shifts, jumps next to a connected part, quarter turns, swaps of two parts with the same footprint. A move is legal only if the part's courtyard keeps clear of the other back parts,
   of every through-hole pad / hole of the front parts (inflated 0.5 mm), of the Seed module and its sockets, of the bus header, and stays 0.8 mm inside the board.
 
@@ -183,6 +184,101 @@ def dec_cost(i):
     return best
 
 
+# ---------------------------------------------------------------- rail clustering
+# For pours / planes every rail should own a region of the board: a rail pad should sit near the other pads of its own rail (ATT, per mm to the nearest, capped) and away from pads of OTHER rails
+# (REP, a pair closer than R_REP costs up to REP). Pads of the same part do not count against each other (an op-amp's +12V and -12V pins are next to each other whatever we do).
+# Front parts and fixed parts are obstacles of this term (their pads cannot move), so the back parts move toward / away from them.
+RAIL_ATT = float(__import__("os").environ.get("RAIL_ATT", "0.25"))
+RAIL_REP = float(__import__("os").environ.get("RAIL_REP", "3.0"))
+R_REP = 3.5
+CAP_ATT = 12.0
+PX, PY, PR, PO = [], [], [], []                       # every rail pad: x, y, rail name, owner (movable part index or -1)
+pcell = defaultdict(set)
+by_rail = defaultdict(list)
+mpads = defaultdict(list)                             # movable part -> pad ids (same order as roff)
+roff = {}                                             # part -> rot -> [(dx, dy)]
+
+
+def rcell(x, y):
+    return (int(x // R_REP), int(y // R_REP))
+
+
+def add_rail_pad(x, y, rail, owner):
+    k = len(PX)
+    PX.append(x)
+    PY.append(y)
+    PR.append(rail)
+    PO.append(owner)
+    pcell[rcell(x, y)].add(k)
+    by_rail[rail].append(k)
+    return k
+
+
+for ref, f in fps.items():
+    if tomm(f.GetPosition().x) > W + 1.0 or ref == "FACEPLATE1" or ref in idx:
+        continue
+    for pd in f.Pads():
+        n = pd.GetNetname()
+        if n and is_rail(n) and n != "GND" and pd.GetAttribute() != pcbnew.PAD_ATTRIB_NPTH:
+            add_rail_pad(tomm(pd.GetPosition().x), tomm(pd.GetPosition().y), n, -1)
+for i, d in enumerate(info):
+    roff[i] = {}
+    for rot in range(4):
+        roff[i][rot] = [(dx, dy) for n, dx, dy in d["rots"][rot][0] if n and is_rail(n) and n != "GND"]
+    for (n, dx, dy) in [q for q in d["rots"][0][0] if q[0] and is_rail(q[0]) and q[0] != "GND"]:
+        mpads[i].append(add_rail_pad(d["x"] + dx, d["y"] + dy, n, i))
+    # roff pads are in the same order as the pad list of rot 0 filtered the same way (rot does not change the pad order)
+
+
+def rail_cost(i, x=None, y=None, rot=None):
+    d = info[i]
+    x = d["x"] if x is None else x
+    y = d["y"] if y is None else y
+    rot = d["rot"] if rot is None else rot
+    tot = 0.0
+    for k, (dx, dy) in zip(mpads[i], roff[i][rot]):
+        px, py, r = x + dx, y + dy, PR[k]
+        best = CAP_ATT
+        for q in by_rail[r]:
+            if PO[q] != i:
+                dd = math.hypot(PX[q] - px, PY[q] - py)
+                if dd < best:
+                    best = dd
+        tot += RAIL_ATT * best
+        cx, cy = rcell(px, py)
+        for ax in (cx - 1, cx, cx + 1):
+            for ay in (cy - 1, cy, cy + 1):
+                for q in pcell.get((ax, ay), ()):
+                    if PR[q] != r and PO[q] != i:
+                        dd = math.hypot(PX[q] - px, PY[q] - py)
+                        if dd < R_REP:
+                            tot += 2 * RAIL_REP * (R_REP - dd) / R_REP
+    return tot
+
+
+def rail_sync(i):
+    d = info[i]
+    for k, (dx, dy) in zip(mpads[i], roff[i][d["rot"]]):
+        pcell[rcell(PX[k], PY[k])].discard(k)
+        PX[k], PY[k] = d["x"] + dx, d["y"] + dy
+        pcell[rcell(PX[k], PY[k])].add(k)
+
+
+def rail_metrics():
+    mix, near, n = 0, 0.0, 0
+    for i in range(N):
+        for k in mpads[i]:
+            n += 1
+            near += min([math.hypot(PX[q] - PX[k], PY[q] - PY[k]) for q in by_rail[PR[k]] if PO[q] != i] + [CAP_ATT])
+            cx, cy = rcell(PX[k], PY[k])
+            for ax in (cx - 1, cx, cx + 1):
+                for ay in (cy - 1, cy, cy + 1):
+                    for q in pcell.get((ax, ay), ()):
+                        if PR[q] != PR[k] and PO[q] != i and math.hypot(PX[q] - PX[k], PY[q] - PY[k]) < R_REP:
+                            mix += 1
+    return mix / max(1, n), near / max(1, n)
+
+
 # block centres (the power block is pulled to the bus header)
 members = defaultdict(list)
 for i, d in enumerate(info):
@@ -266,6 +362,7 @@ def local_cost(ids):
         if i in partner:
             c += DECOUPLE * dec_cost(i)
         c += COHESION * coh_cost(i)
+        c += rail_cost(i)
     # the bypass parts of an IC that moves
     for j in ids:
         if j in ic_users:
@@ -282,6 +379,7 @@ for i, cands in partner.items():
             ic_users[j].append(i)
 
 update_centres()
+mix0, near0 = rail_metrics()
 total0 = sum(net_cost(n) for n in sig_nets)
 dec0 = sum(dec_cost(i) for i in partner) / max(1, len(partner))
 print(f"back parts moved by the optimizer: {N}; signal nets {len(sig_nets)}; HPWL {total0:.0f} mm; mean bypass distance {dec0:.2f} mm ({len(partner)} bypass parts)")
@@ -344,6 +442,7 @@ for it in range(ITER):
         delta = after - before
         if delta <= 0 or random.random() < math.exp(-delta / T):
             grid_add(i)
+            rail_sync(i)
             accepted += 1
         else:
             d["x"], d["y"], d["rot"] = old
@@ -364,6 +463,8 @@ for it in range(ITER):
         if ok:
             grid_add(i)
             grid_add(swap)
+            rail_sync(i)
+            rail_sync(swap)
             accepted += 1
         else:
             d["x"], d["y"], d["rot"] = old
@@ -373,6 +474,8 @@ for it in range(ITER):
 
 total1 = sum(net_cost(n) for n in sig_nets)
 dec1 = sum(dec_cost(i) for i in partner) / max(1, len(partner))
+mix1, near1 = rail_metrics()
+print(f"rail clustering (back rail pads): foreign pads within {R_REP} mm per pad {mix0:.2f} -> {mix1:.2f}; distance to the nearest same-rail pad {near0:.2f} -> {near1:.2f} mm")
 print(f"after {ITER} moves ({accepted} accepted): HPWL {total1:.0f} mm ({100 * (total1 - total0) / total0:+.0f} %); mean bypass distance {dec1:.2f} mm")
 
 worst = sorted(((dec_cost(i), info[i]["ref"], "/".join(info[c[1]]["ref"] if c[0] == "ic" else "front" for c in partner[i][:3])) for i in partner), reverse=True)[:10]
