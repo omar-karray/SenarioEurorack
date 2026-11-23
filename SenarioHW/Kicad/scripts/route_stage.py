@@ -5,6 +5,8 @@
   route_stage.py dsn   board.kicad_pcb out.dsn STAGE           lock every track / via of the board (Freerouting must not rip them up), export the DSN, keep only the nets of STAGE
   route_stage.py ses   board.kicad_pcb in.ses out.kicad_pcb    import the stage's session into the board that exported the DSN
   route_stage.py nets  board.kicad_pcb STAGE                   print the nets that stay routable in the stage
+  route_stage.py ripup board.kicad_pcb out.kicad_pcb drc.json  remove the tracks / vias of the nets that are still open in that DRC report (for a second pass)
+  route_stage.py fanout board.kicad_pcb out.kicad_pcb [drc.json]  fan-out stubs for fine-pitch pads: of the open nets in the DRC report, or (no report, step 0) of every connector contact
 
 STAGE = power (plane nets + rails) | audio (+ the audio / CV nets) | signals (everything); netroles.py says which net is which. The nets of a stage that is not asked for yet are removed from the DSN (their pads stay as obstacles).
 Run with KiCad's Python from SenarioHW/Kicad."""
@@ -28,41 +30,82 @@ def net_names(b):
     return sorted({p.GetNetname() for p in b.GetPads() if p.GetNetname()})
 
 
-def prep(src, dst):
+RETRIES = 60                 # planning attempts of the stub step (failed pads first)
+FANOUT_MAX_W = 0.45          # mm: an SMD pad narrower than this (fine pitch) cannot take a track and a via beside it: it gets a fan-out stub
+
+
+def open_nets_from_drc(path):
+    """nets that have unconnected items in a DRC report (kicad-cli json)"""
+    import json
+    out = set()
+    for x in json.load(open(path))["unconnected_items"]:
+        ds = x["items"][0]["description"]
+        if "[" in ds:
+            out.add(ds.split("[")[1].split("]")[0])
+    return out
+
+
+def _stubs(src, dst, net_list, pad_ok, use_anchors, label):
+    """a stub (a short track and a via, see stubplan.py) for every SMD pad of these nets that pad_ok accepts and that no track of its own net touches yet.
+    The stubs are planned one after the other (each blocks the next); when some pad has no room, the planning is repeated with the failed pads first (up to RETRIES times) and the best plan is kept:
+    neighbours at 0.5 mm pitch can only both fan out when one goes out and the next goes in, and a fixed order may not find that."""
     b = pcbnew.LoadBoard(src)
-    nets = {n: b.FindNet(n) for n in PLANE_NETS}
+    nets = {n: b.FindNet(n) for n in net_list}
     bb = b.GetBoardEdgesBoundingBox()
     bounds = (tomm(bb.GetLeft()), tomm(bb.GetTop()), tomm(bb.GetRight()), tomm(bb.GetBottom()))
     fps = {f.GetReference(): f for f in b.GetFootprints()}
     static = SP.static_grid(fps, tracks=list(b.GetTracks()))        # copper already on the board (routed stages) blocks the stubs too
-    dyn = SP.Grid()
-    site = SP.Site(bounds, static, dyn, VIA_D)
-    own = defaultdict(list)                                           # a plane pad that a track of its own net already touches needs no stub
+    own = defaultdict(list)                                           # a pad that a track of its own net already touches needs no stub
     for t in b.GetTracks():
         own[t.GetNetname()].append(SP.bx(t))
     todo = []
     for ref, f in fps.items():
         for p in f.Pads():
             n = p.GetNetname()
-            if n in nets and not p.HasHole():
+            if n in nets and not p.HasHole() and pad_ok(p):
                 pb = SP.bx(p)
                 if any(g[2] > pb[0] - 0.01 and g[0] < pb[2] + 0.01 and g[3] > pb[1] - 0.01 and g[1] < pb[3] + 0.01 for g in own.get(n, ())):
                     continue
                 todo.append((n, ref, p))
-    todo.sort(key=lambda r: (r[0] != "+3V3", r[1]))
-    extra = defaultdict(list)                                         # vias placed so far, per net: anchors for the next stubs
-    for n in PLANE_NETS:
-        for t in b.GetTracks():
-            if t.GetClass() == "PCB_VIA" and t.GetNetname() == n:
-                extra[n].append((tomm(t.GetPosition().x), tomm(t.GetPosition().y)))
-    stubbed, unplaced, anchored = defaultdict(int), [], 0
-    for n, ref, p in todo:
+    todo.sort(key=lambda r: (r[0] != "+3V3", r[1], r[2].GetNumber()))
+    base_extra = defaultdict(list)                                    # vias already on the board, per net: anchors
+    for t in b.GetTracks():
+        if t.GetClass() == "PCB_VIA" and t.GetNetname() in nets:
+            base_extra[t.GetNetname()].append((tomm(t.GetPosition().x), tomm(t.GetPosition().y)))
+
+    def attempt(order):
+        dyn = SP.Grid()
+        site = SP.Site(bounds, static, dyn, VIA_D)
+        extra = defaultdict(list, {k: list(v) for k, v in base_extra.items()})
+        placed, failed = [], []
+        for n, ref, p in order:
+            px, py = tomm(p.GetPosition().x), tomm(p.GetPosition().y)
+            lay = SP.layer_of(p.GetParentFootprint())
+            hit = SP.find_stub(site, px, py, lay, n, SP.anchors_for(fps, n, extra[n]) if use_anchors else [], bent=True)
+            if hit is None:
+                failed.append((n, ref, p))
+                continue
+            for e in SP.stub_entries(px, py, hit, VIA_D, lay, n):
+                dyn.add(*e)
+            if hit["via"]:
+                extra[n].append(hit["via"])
+            placed.append((n, ref, p, hit, lay))
+        return placed, failed
+
+    placed, failed = attempt(todo)
+    tries = 1
+    order = list(todo)
+    while failed and tries < RETRIES:
+        order = failed + [r for r in order if r not in failed]
+        p2, f2 = attempt(order)
+        tries += 1
+        if len(f2) < len(failed):
+            placed, failed = p2, f2
+        else:                                                         # no progress: shuffle the order of the others a little (deterministic)
+            order = order[:len(failed)] + order[len(failed):][tries % 7:] + order[len(failed):][:tries % 7]
+    stubbed, anchored = defaultdict(int), 0
+    for n, ref, p, hit, lay in placed:
         px, py = tomm(p.GetPosition().x), tomm(p.GetPosition().y)
-        lay = SP.layer_of(p.GetParentFootprint())
-        hit = SP.find_stub(site, px, py, lay, n, SP.anchors_for(fps, n, extra[n]), bent=True)
-        if hit is None:
-            unplaced.append(n + " " + ref + ":" + p.GetNumber())
-            continue
         pcb_layer = pcbnew.B_Cu if lay == "B" else pcbnew.F_Cu
         pts = [(px, py)] + hit["path"]
         for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
@@ -83,13 +126,47 @@ def prep(src, dst):
             v.SetNet(nets[n])
             v.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
             b.Add(v)
-            extra[n].append((x, y))
         else:
             anchored += 1
-        for e in SP.stub_entries(px, py, hit, VIA_D, lay, n):
-            dyn.add(*e)
         stubbed[n] += 1
-    print(f"SMD plane pads with a stub: {dict(stubbed)} ({anchored} of them end on an existing same-net pad / via, no new via); no room for: {len(unplaced)} {unplaced[:30]}")
+    unplaced = [n + " " + ref + ":" + p.GetNumber() for n, ref, p in failed]
+    print(f"SMD {label} pads with a stub: {dict(stubbed) if label == 'plane' else sum(stubbed.values())} ({anchored} of them end on an existing same-net pad / via, no new via); no room for: {len(unplaced)} {unplaced[:30]} ({tries} planning attempt(s))")
+    pcbnew.SaveBoard(dst, b)
+    print("saved", dst)
+
+
+def prep(src, dst):
+    """step 0: the plane stubs (GND, +3V3)"""
+    _stubs(src, dst, PLANE_NETS, lambda p: True, True, "plane")
+
+
+def fanout(src, dst, drc_json=None, scope="connectors"):
+    """fan-out stubs for fine-pitch SMD pads (narrower than FANOUT_MAX_W): a track and a via, so the router starts from a via with room around it.
+    Without a DRC report (step 0, before any routing): the pads of the nets that are not plane nets, of the CONNECTORS (reference J...) or, scope "all", of the fine-pitch ICs too.
+    The connector contacts are boxed in by their neighbours and, if the audio stage runs first, by its tracks.   With a DRC report: the fine-pitch pads of the nets that are still open in it."""
+    b = pcbnew.LoadBoard(src)
+    small = lambda p: min(tomm(p.GetSize().x), tomm(p.GetSize().y)) < FANOUT_MAX_W
+    if drc_json:
+        nets = [n for n in sorted(open_nets_from_drc(drc_json)) if NR.role(n) != "plane"]
+        ok = small
+    else:
+        phases = [("J",)] if scope == "connectors" else [("J",), ("U",)]          # connectors first (the harder job, with their own retries), then the ICs on top
+        for k, kinds in enumerate(phases):
+            sel = {f.GetReference() for f in b.GetFootprints() if f.GetReference().startswith(kinds)}
+            nets = sorted({p.GetNetname() for f in b.GetFootprints() if f.GetReference() in sel for p in f.Pads() if p.GetNetname() and NR.role(p.GetNetname()) != "plane" and not p.HasHole() and small(p)})
+            _stubs(src if k == 0 else dst, dst, nets, lambda p, sel=sel: small(p) and p.GetParentFootprint().GetReference() in sel, False, "fan-out " + "/".join(kinds))
+        return
+    _stubs(src, dst, nets, ok, False, "fan-out")
+
+
+def ripup(src, dst, drc_json):
+    """remove the tracks and vias of every net that is still open (its fragments are dead ends the router has to work around): a second pass can then route the whole net again"""
+    b = pcbnew.LoadBoard(src)
+    nets = {n for n in open_nets_from_drc(drc_json) if NR.role(n) != "plane"}
+    gone = [t for t in b.GetTracks() if t.GetNetname() in nets]
+    for t in gone:
+        b.Remove(t)
+    print(f"ripped up {len(gone)} tracks / vias of {len(nets)} open nets: {sorted(nets)}")
     pcbnew.SaveBoard(dst, b)
     print("saved", dst)
 
@@ -167,6 +244,11 @@ if __name__ == "__main__":
         prep(sys.argv[2], sys.argv[3])
     elif mode == "dsn":
         dsn(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif mode == "fanout":
+        a4 = sys.argv[4] if len(sys.argv) > 4 else None
+        fanout(sys.argv[2], sys.argv[3], None if a4 in (None, "connectors", "all") else a4, a4 if a4 in ("connectors", "all") else "connectors")
+    elif mode == "ripup":
+        ripup(sys.argv[2], sys.argv[3], sys.argv[4])
     elif mode == "ses":
         ses(sys.argv[2], sys.argv[3], sys.argv[4])
     elif mode == "nets":

@@ -6,7 +6,7 @@
   1. ERC of the schematic                              0 violations
   2. schematic vs PCB nets (check_netlist.py)          0 mismatches
   3. back placement audit (audit_placement.py)         no pair of back parts closer than GAP
-  4. plane stubs (route_stage.py prep)                 every SMD GND / +3V3 pad has room for its stub
+  4. stubs (route_stage.py fanout, prep)               every fine-pitch connector / IC pad has room for its fan-out stub, every SMD GND / +3V3 pad for its plane stub
   5. DRC of the prepared board, zones refilled         no clearance / short / hole / edge error, no plane pad open
 The board checks run on copies in a temporary folder (KiCad rewrites the project file of a board it opens: the files in the repository stay as they are)."""
 import argparse
@@ -60,13 +60,15 @@ try:
     r = run([TE.KICAD_PY, "-I", "scripts/audit_placement.py", str(tmp / "b.kicad_pcb")])
     line = next((l for l in r.stdout.splitlines() if l.startswith("pairs closer")), r.stdout[-120:] + r.stderr[-120:])
     report("placement audit", r.returncode == 0, line)
-    # 4. stubs
+    # 4. stubs: fan-out first (connectors, ICs), then the plane stubs
     shutil.copy(KDIR / "Senario.kicad_pro", tmp / "b.kicad_pro")
     shutil.copy(KDIR / "Senario.kicad_dru", tmp / "b.kicad_dru")
-    r = run([TE.KICAD_PY, "-I", "scripts/route_stage.py", "prep", str(tmp / "b.kicad_pcb"), str(tmp / "p.kicad_pcb")])
-    line = next((l for l in r.stdout.splitlines() if "plane pads" in l), r.stdout[-200:] + r.stderr[-200:])
-    m = re.search(r"no room for: (\d+)", line)
-    report("plane stubs", bool(m) and m.group(1) == "0", line[:200])
+    r1 = run([TE.KICAD_PY, "-I", "scripts/route_stage.py", "fanout", str(tmp / "b.kicad_pcb"), str(tmp / "f.kicad_pcb"), "all"])
+    r2 = run([TE.KICAD_PY, "-I", "scripts/route_stage.py", "prep", str(tmp / "f.kicad_pcb"), str(tmp / "p.kicad_pcb")])
+    lines = [l for l in (r1.stdout + r2.stdout).splitlines() if "pads with a stub" in l]
+    nr = [re.search(r"no room for: (\d+)", l) for l in lines]
+    ok = len(lines) == 3 and all(m and m.group(1) == "0" for m in nr)
+    report("fan-out and plane stubs", ok, " | ".join(re.sub(r" \(.*?no new via\)", "", l)[:110] for l in lines) or (r1.stderr + r2.stderr)[-200:])
     # 5. DRC of the prepared board
     shutil.copy(tmp / "b.kicad_pro", tmp / "p.kicad_pro")
     shutil.copy(tmp / "b.kicad_dru", tmp / "p.kicad_dru")
@@ -76,7 +78,7 @@ try:
         types = {}
         for v in d["violations"]:
             types[v["type"]] = types.get(v["type"], 0) + 1
-        bad = {k: types[k] for k in BAD if k in types}
+        bad = {k: types[k] for k in BAD if k in types}      # via_dangling is only a warning before routing: the fan-out vias have nothing on the other layers yet
         plane_open = sum(1 for x in d["unconnected_items"] if re.search(r"\[(GND|\+3V3)\]", x["items"][0]["description"]))
         report("DRC (prepared board)", not bad and plane_open == 0, f"errors {bad or 'none'}; plane pads open {plane_open}")
     except Exception as e:

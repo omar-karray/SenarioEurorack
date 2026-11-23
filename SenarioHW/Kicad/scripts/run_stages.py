@@ -3,7 +3,7 @@
 
   run_stages.py [--board routing/staged6/s0_prep.kicad_pcb] [--first s1] [--last s3] [--port 59844]
 
-The input board is the prepared one (route_stage.py prep: every plane pad has its stub); when it does not exist yet the runner makes it from Senario.kicad_pcb (step s0). For each stage:
+The input board is the prepared one (route_stage.py prep: every plane pad has its stub); when it does not exist yet the runner makes it from Senario.kicad_pcb (step s0: fan-out stubs of connector contacts and fine-pitch IC pins, then the plane stubs). For each stage:
   1. export the DSN with the nets of the stage (route_stage.py dsn)        2. run the Freerouting job with the full spec read back (freerouting_job.py)
   3. import the session and put the fixed copper back (route_stage.py ses)  4. DRC with zones refilled, one summary line
 The next stage starts from the board the stage before wrote. It stops when the DRC shows a clearance / short / hole / edge error (the stage's copper is then not fit to build on).
@@ -73,14 +73,17 @@ names = [s[0] for s in STAGES]
 board = Path(a.board)
 if not board.is_absolute():
     board = KDIR / board
-if not board.exists():                               # step 0: the plane stubs on the generated board (Senario.kicad_pcb is never changed)
+if not board.exists():                               # step 0: fan-out stubs of the fine-pitch pads (connectors, then ICs: the harder job first), then the plane stubs; Senario.kicad_pcb is never changed
     board.parent.mkdir(parents=True, exist_ok=True)
-    r = run([TE.KICAD_PY, "-I", "scripts/route_stage.py", "prep", str(KDIR / "Senario.kicad_pcb"), str(board)])
-    print("[s0] stubs: " + next((l for l in r.stdout.splitlines() if "plane pads" in l), r.stdout[-200:] + r.stderr[-200:])[:240], flush=True)
+    fo = board.with_name("s0_fanout.kicad_pcb")
+    r1 = run([TE.KICAD_PY, "-I", "scripts/route_stage.py", "fanout", str(KDIR / "Senario.kicad_pcb"), str(fo), "all"])
+    r2 = run([TE.KICAD_PY, "-I", "scripts/route_stage.py", "prep", str(fo), str(board)])
+    lines = [l for l in (r1.stdout + r2.stdout).splitlines() if "pads with a stub" in l]
+    print("[s0] stubs: " + " | ".join(l[:150] for l in lines), flush=True)
     shutil.copy(KDIR / "Senario.kicad_pro", board.with_suffix(".kicad_pro"))
     shutil.copy(KDIR / "Senario.kicad_dru", board.with_suffix(".kicad_dru"))
-    if "no room for: 0" not in r.stdout:
-        sys.exit("[s0] some plane pad has no room for its stub: stop (check_flow.py says which)")
+    if not lines or any("no room for: 0" not in l for l in lines):
+        sys.exit("[s0] some pad has no room for its stub: stop (check_flow.py says which)")
 for name, dsn_stage, narrow in STAGES[names.index(a.first):names.index(a.last) + 1]:
     inp = OUT / f"{name}_in.kicad_pcb"
     shutil.copy(board, inp)
