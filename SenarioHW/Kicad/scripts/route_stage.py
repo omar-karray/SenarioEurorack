@@ -14,6 +14,7 @@ import sys
 from collections import defaultdict
 
 import pcbnew
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).parent))
 
 mm, tomm = pcbnew.FromMM, pcbnew.ToMM
 RAILS = ["+3V3", "+3V3A", "+12V", "+12V_FB", "+12V_IN", "+5V", "+5V_LED", "+5V_USB", "-10V_REF", "-12V", "-12V_FB", "-12V_IN", "DSY_VIN", "+5V_LDO"]
@@ -36,115 +37,73 @@ def net_names(b):
     return sorted({p.GetNetname() for p in b.GetPads() if p.GetNetname()})
 
 
-STUB_DISTS = (0.9, 1.2, 1.5, 1.9, 2.3, 2.8, 3.4, 4.0)
+import stubplan as SP
 
-
-def find_stub(px, py, layer, net, free, seg_free):
-    """first free via site for a plane stub from the pad at (px, py): rings of 32 directions at STUB_DISTS; free(x, y, r, net) and seg_free(x0, y0, x1, y1, r, net) say whether a disc / the stub is clear"""
-    ang0 = 0 if layer == pcbnew.F_Cu else 0.2
-    for dist in STUB_DISTS:
-        for k in range(32):
-            a = 2 * math.pi * k / 32 + ang0
-            x, y = px + dist * math.cos(a), py + dist * math.sin(a)
-            if free(x, y, VIA_D / 2 + CLEAR, net) and seg_free(px, py, x, y, 0.125, net):
-                return x, y
-    return None
-
-
-PLANE_NETS = ("GND", "+3V3")          # nets that have a plane: In1 / In4 GND, In3 +3V3; every SMD pad of them gets a stub and a via
+PLANE_NETS = ("GND", "+3V3")          # nets that have a plane: In1 / In4 GND, In3 +3V3; every SMD pad of them gets a stub (a track to a new via or to a same-net anchor)
 
 
 def prep(src, dst):
     b = pcbnew.LoadBoard(src)
     nets = {n: b.FindNet(n) for n in PLANE_NETS}
     bb = b.GetBoardEdgesBoundingBox()
-    BX0, BY0, BX1, BY1 = tomm(bb.GetLeft()), tomm(bb.GetTop()), tomm(bb.GetRight()), tomm(bb.GetBottom())
-    boxes = defaultdict(list)                       # cell -> [(l, t, r, b, net or None)]; net None = an obstacle for every net (drills, vias, stubs)
-    CELL = 4.0
-
-    def add_box(l, t, r, bt, net):
-        for cx in range(int(l // CELL), int(r // CELL) + 1):
-            for cy in range(int(t // CELL), int(bt // CELL) + 1):
-                boxes[(cx, cy)].append((l, t, r, bt, net))
-
-    def add_item(it, infl, net):
-        q = it.GetBoundingBox()
-        add_box(tomm(q.GetLeft()) - infl, tomm(q.GetTop()) - infl, tomm(q.GetRight()) + infl, tomm(q.GetBottom()) + infl, net)
-
-    # copper already on the board (routed stages): obstacles for the stubs; a plane pad that a track of its own net already touches needs no stub
-    own = defaultdict(list)
+    bounds = (tomm(bb.GetLeft()), tomm(bb.GetTop()), tomm(bb.GetRight()), tomm(bb.GetBottom()))
+    fps = {f.GetReference(): f for f in b.GetFootprints()}
+    static = SP.static_grid(fps, tracks=list(b.GetTracks()))        # copper already on the board (routed stages) blocks the stubs too
+    dyn = SP.Grid()
+    site = SP.Site(bounds, static, dyn, VIA_D)
+    own = defaultdict(list)                                           # a plane pad that a track of its own net already touches needs no stub
     for t in b.GetTracks():
-        q = t.GetBoundingBox()
-        bx = (tomm(q.GetLeft()), tomm(q.GetTop()), tomm(q.GetRight()), tomm(q.GetBottom()))
-        if t.GetClass() == "PCB_VIA":
-            add_box(bx[0] - CLEAR, bx[1] - CLEAR, bx[2] + CLEAR, bx[3] + CLEAR, None)
-        else:
-            add_box(bx[0] - CLEAR, bx[1] - CLEAR, bx[2] + CLEAR, bx[3] + CLEAR, t.GetNetname())
-        own[t.GetNetname()].append(bx)
-    plane_pads = []
-    for p in b.GetPads():
-        n = p.GetNetname()
-        if p.HasHole() or p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
-            add_item(p, CLEAR + 0.35, None)               # a drill: no via near it, whatever the net
-        else:
-            add_item(p, CLEAR, n)
-        if n in nets and not p.HasHole():
-            q = p.GetBoundingBox()
-            pb = (tomm(q.GetLeft()), tomm(q.GetTop()), tomm(q.GetRight()), tomm(q.GetBottom()))
-            if any(g[2] > pb[0] - 0.01 and g[0] < pb[2] + 0.01 and g[3] > pb[1] - 0.01 and g[1] < pb[3] + 0.01 for g in own.get(n, ())):
-                continue
-            plane_pads.append(p)
-    for f in b.GetFootprints():
+        own[t.GetNetname()].append(SP.bx(t))
+    todo = []
+    for ref, f in fps.items():
         for p in f.Pads():
-            if p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
-                add_item(p, CLEAR + 0.3, None)
-
-    def free(x, y, r, net):
-        if x - r < BX0 + EDGE or y - r < BY0 + EDGE or x + r > BX1 - EDGE or y + r > BY1 - EDGE:
-            return False
-        for cx in range(int((x - r) // CELL), int((x + r) // CELL) + 1):      # every cell the square touches
-            for cy in range(int((y - r) // CELL), int((y + r) // CELL) + 1):
-                for o in boxes.get((cx, cy), ()):
-                    if o[4] == net:
-                        continue
-                    if x + r > o[0] and x - r < o[2] and y + r > o[1] and y - r < o[3]:
-                        return False
-        return True
-
-    def seg_free(x0, y0, x1, y1, r, net):
-        n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 0.1))
-        return all(free(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, r, net) for k in range(1, n + 1))
-
-    stubbed, unplaced = defaultdict(int), []
-    for p in sorted(plane_pads, key=lambda q: (q.GetNetname() != "+3V3", q.GetParentFootprint().GetReference())):
-        net = p.GetNetname()
+            n = p.GetNetname()
+            if n in nets and not p.HasHole():
+                pb = SP.bx(p)
+                if any(g[2] > pb[0] - 0.01 and g[0] < pb[2] + 0.01 and g[3] > pb[1] - 0.01 and g[1] < pb[3] + 0.01 for g in own.get(n, ())):
+                    continue
+                todo.append((n, ref, p))
+    todo.sort(key=lambda r: (r[0] != "+3V3", r[1]))
+    extra = defaultdict(list)                                         # vias placed so far, per net: anchors for the next stubs
+    for n in PLANE_NETS:
+        for t in b.GetTracks():
+            if t.GetClass() == "PCB_VIA" and t.GetNetname() == n:
+                extra[n].append((tomm(t.GetPosition().x), tomm(t.GetPosition().y)))
+    stubbed, unplaced, anchored = defaultdict(int), [], 0
+    for n, ref, p in todo:
         px, py = tomm(p.GetPosition().x), tomm(p.GetPosition().y)
-        layer = pcbnew.B_Cu if p.GetParentFootprint().GetLayer() == pcbnew.B_Cu else pcbnew.F_Cu     # pad.GetLayer() says F.Cu for the pads of a bottom-side part
-        hit = find_stub(px, py, layer, net, free, seg_free)
-        done = hit is not None
-        if done:
-            x, y = hit
+        lay = SP.layer_of(p.GetParentFootprint())
+        hit = SP.find_stub(site, px, py, lay, n, SP.anchors_for(fps, n, extra[n]), bent=True)
+        if hit is None:
+            unplaced.append(n + " " + ref + ":" + p.GetNumber())
+            continue
+        pcb_layer = pcbnew.B_Cu if lay == "B" else pcbnew.F_Cu
+        pts = [(px, py)] + hit["path"]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
             tr = pcbnew.PCB_TRACK(b)
-            tr.SetStart(pcbnew.VECTOR2I(mm(px), mm(py)))
-            tr.SetEnd(pcbnew.VECTOR2I(mm(x), mm(y)))
-            tr.SetWidth(mm(0.25))
-            tr.SetLayer(layer)
-            tr.SetNet(nets[net])
+            tr.SetStart(pcbnew.VECTOR2I(mm(x0), mm(y0)))
+            tr.SetEnd(pcbnew.VECTOR2I(mm(x1), mm(y1)))
+            tr.SetWidth(mm(SP.TRACK_W))
+            tr.SetLayer(pcb_layer)
+            tr.SetNet(nets[n])
             b.Add(tr)
+        if hit["via"]:
+            x, y = hit["via"]
             v = pcbnew.PCB_VIA(b)
             v.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
             v.SetViaType(pcbnew.VIATYPE_THROUGH)
             v.SetWidth(mm(VIA_D))
             v.SetDrill(mm(VIA_DRILL))
-            v.SetNet(nets[net])
+            v.SetNet(nets[n])
             v.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
             b.Add(v)
-            add_box(x - VIA_D / 2 - CLEAR, y - VIA_D / 2 - CLEAR, x + VIA_D / 2 + CLEAR, y + VIA_D / 2 + CLEAR, None)     # a via blocks every net, its own too (hole to hole)
-            add_box(min(px, x) - 0.125 - CLEAR, min(py, y) - 0.125 - CLEAR, max(px, x) + 0.125 + CLEAR, max(py, y) + 0.125 + CLEAR, net)
-            stubbed[net] += 1
-        if not done:
-            unplaced.append(net + " " + p.GetParentFootprint().GetReference() + ":" + p.GetNumber())
-    print(f"SMD plane pads with a stub and a via: {dict(stubbed)}; no room for: {len(unplaced)} {unplaced[:30]}")
+            extra[n].append((x, y))
+        else:
+            anchored += 1
+        for e in SP.stub_entries(px, py, hit, VIA_D, lay, n):
+            dyn.add(*e)
+        stubbed[n] += 1
+    print(f"SMD plane pads with a stub: {dict(stubbed)} ({anchored} of them end on an existing same-net pad / via, no new via); no room for: {len(unplaced)} {unplaced[:30]}")
     pcbnew.SaveBoard(dst, b)
     print("saved", dst)
 

@@ -17,13 +17,13 @@ import pcbnew
 
 sys.path.insert(0, str(Path(__file__).parent))
 import route_stage as RS
+import stubplan as SP
 
 mm, tomm = pcbnew.FromMM, pcbnew.ToMM
-CLEAR, VIA_D = RS.CLEAR, RS.VIA_D
+VIA_D = RS.VIA_D
 GAP, THT_INFL, EDGE_PART = 0.3, 0.5, 0.8          # GAP: place_back.py uses 0.6 but its own result has pairs at 0.4, so the repair only keeps 0.3 (the courtyards carry their own margin)
 RADIUS, STEP, WIN = 4.0, 0.25, 11.0
 FIXED_REFS = {"U_SEED1", "J_PWR1", "J_SEED_A", "J_SEED_B", "J_SEED_C", "J_SEED_D", "J_SEED_E"}
-CELL = 4.0
 
 src = Path(sys.argv[1])
 dst = Path(sys.argv[2]) if len(sys.argv) > 2 else src
@@ -31,65 +31,16 @@ b = pcbnew.LoadBoard(str(src))
 bb = b.GetBoardEdgesBoundingBox()
 BX0, BY0, BX1, BY1 = tomm(bb.GetLeft()), tomm(bb.GetTop()), tomm(bb.GetRight()), tomm(bb.GetBottom())
 fps = {f.GetReference(): f for f in b.GetFootprints() if f.GetReference() != "FACEPLATE1" and BX0 - 1 <= tomm(f.GetPosition().x) <= BX1 + 1}
-
-
-def bx(it):
-    q = it.GetBoundingBox()
-    return (tomm(q.GetLeft()), tomm(q.GetTop()), tomm(q.GetRight()), tomm(q.GetBottom()))
-
-
-class Grid:
-    def __init__(self):
-        self.c = defaultdict(list)
-
-    def add(self, l, t, r, bt, net):
-        for cx in range(int(l // CELL), int(r // CELL) + 1):
-            for cy in range(int(t // CELL), int(bt // CELL) + 1):
-                self.c[(cx, cy)].append((l, t, r, bt, net))
-
-    def hit(self, l, t, r, bt, net):
-        for cx in range(int(l // CELL), int(r // CELL) + 1):
-            for cy in range(int(t // CELL), int(bt // CELL) + 1):
-                for o in self.c.get((cx, cy), ()):
-                    if o[4] != net and r > o[0] and l < o[2] and bt > o[1] and t < o[3]:
-                        return True
-        return False
-
-
-def pad_entries(f):
-    """obstacle boxes of one footprint's pads: (l, t, r, b, net); a drill / NPTH blocks every net (net None)"""
-    out = []
-    for p in f.Pads():
-        q = bx(p)
-        if p.HasHole() or p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
-            infl, net = CLEAR + 0.35, None
-        else:
-            infl, net = CLEAR, p.GetNetname()
-        out.append((q[0] - infl, q[1] - infl, q[2] + infl, q[3] + infl, net))
-    return out
+bx = SP.bx
+Grid = SP.Grid
 
 
 def static_grid(skip=None):
-    g = Grid()
-    for ref, f in fps.items():
-        if ref != skip:
-            for e in pad_entries(f):
-                g.add(*e)
-    return g
+    return SP.static_grid(fps, skip=skip)
 
 
-class Site:
-    def __init__(self, static, dyn):
-        self.s, self.d = static, dyn
-
-    def free(self, x, y, r, net):
-        if x - r < BX0 + RS.EDGE or y - r < BY0 + RS.EDGE or x + r > BX1 - RS.EDGE or y + r > BY1 - RS.EDGE:
-            return False
-        return not (self.s.hit(x - r, y - r, x + r, y + r, net) or self.d.hit(x - r, y - r, x + r, y + r, net))
-
-    def seg_free(self, x0, y0, x1, y1, r, net):
-        n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 0.1))
-        return all(self.free(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, r, net) for k in range(1, n + 1))
+def pad_entries(f):
+    return SP.pad_entries(f)
 
 
 def plane_pads(refs=None):
@@ -98,7 +49,7 @@ def plane_pads(refs=None):
     for ref, f in fps.items():
         if refs is not None and ref not in refs:
             continue
-        lay = pcbnew.B_Cu if f.GetLayer() == pcbnew.B_Cu else pcbnew.F_Cu
+        lay = SP.layer_of(f)
         for p in f.Pads():
             n = p.GetNetname()
             if n in RS.PLANE_NETS and not p.HasHole():
@@ -107,24 +58,29 @@ def plane_pads(refs=None):
     return out
 
 
-def plan(pads, static, dyn):
-    """plan the stubs of these pads one after the other (each placed stub blocks the next ones); returns ({key: boxes}, [keys without room])"""
-    site = Site(static, dyn)
+def plan(pads, static, dyn, extra=None):
+    """plan the stubs of these pads one after the other (each placed stub blocks the next ones); returns ({key: entries}, [keys without room])
+    extra: {net: [(x, y)]} vias that already exist (anchors)"""
+    site = SP.Site((BX0, BY0, BX1, BY1), static, dyn, VIA_D)
+    ext = defaultdict(list)
+    for n, l in (extra or {}).items():
+        ext[n] = list(l)
     placed, bad = {}, []
     for key, net, px, py, lay in pads:
-        hit = RS.find_stub(px, py, lay, net, site.free, site.seg_free)
+        hit = SP.find_stub(site, px, py, lay, net, SP.anchors_for(fps, net, ext[net]))
         if hit is None:
             bad.append(key)
             continue
-        x, y = hit
-        v = (x - VIA_D / 2 - CLEAR, y - VIA_D / 2 - CLEAR, x + VIA_D / 2 + CLEAR, y + VIA_D / 2 + CLEAR, None)
-        s = (min(px, x) - 0.125 - CLEAR, min(py, y) - 0.125 - CLEAR, max(px, x) + 0.125 + CLEAR, max(py, y) + 0.125 + CLEAR, net)
-        dyn.add(*v)
-        dyn.add(*s)
-        placed[key] = (v, s)
+        ents = SP.stub_entries(px, py, hit, VIA_D, lay, net)
+        for e in ents:
+            dyn.add(*e)
+        if hit["via"]:
+            ext[net].append(hit["via"])
+        placed[key] = (ents, hit["via"], net)
     return placed, bad
 
 
+# ---------------------------------------------------------------- legality of a part's place (as place_back.py)
 MOVABLE = {r for r, f in fps.items() if f.GetLayer() == pcbnew.B_Cu and r not in FIXED_REFS and not any(p.HasHole() for p in f.Pads())}
 
 
@@ -208,13 +164,16 @@ for ref in sorted({k[0] for k in bad0 if k[0] in movable}):
         if not legal(part_box(f), tht, others):
             continue
         dyn = Grid()
-        for k, (v, s) in placed.items():
+        outside = defaultdict(list)                                  # stubs outside the window stay: obstacles, and their vias are anchors
+        for k, (ents, via, net) in placed.items():
             if k not in win:
-                dyn.add(*v)
-                dyn.add(*s)
+                for e in ents:
+                    dyn.add(*e)
+                if via:
+                    outside[net].append(via)
         for e in pad_entries(f):
             dyn.add(*e)
-        _, bad_w = plan([r for r in plane_pads() if r[0] in win], static, dyn)
+        _, bad_w = plan([r for r in plane_pads() if r[0] in win], static, dyn, extra=outside)
         if len(bad_w) < base_bad_win and not any(k[0] == ref for k in bad_w):
             done = (dx, dy, rot, len(bad_w))
             break
