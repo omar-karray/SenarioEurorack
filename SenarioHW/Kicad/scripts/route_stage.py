@@ -160,13 +160,25 @@ def fanout(src, dst, drc_json=None, scope="connectors"):
 
 
 def ripup(src, dst, drc_json):
-    """remove the tracks and vias of every net that is still open (its fragments are dead ends the router has to work around): a second pass can then route the whole net again"""
+    """remove the tracks and vias of every net that is still open (its fragments are dead ends the router has to work around): a second pass can then route the whole net again.
+    The stubs stay (tracks of exactly stubplan.TRACK_W and the vias at their ends: fan-out and plane stubs): making them again after the audio tracks are there is what fails."""
     b = pcbnew.LoadBoard(src)
     nets = {n for n in open_nets_from_drc(drc_json) if NR.role(n) != "plane"}
-    gone = [t for t in b.GetTracks() if t.GetNetname() in nets]
+    w = mm(SP.TRACK_W)
+    stub_ends = set()
+    for t in b.GetTracks():
+        if t.GetClass() != "PCB_VIA" and abs(t.GetWidth() - w) <= 1000:
+            stub_ends.add((round(tomm(t.GetStart().x), 2), round(tomm(t.GetStart().y), 2)))
+            stub_ends.add((round(tomm(t.GetEnd().x), 2), round(tomm(t.GetEnd().y), 2)))
+
+    def keep(t):
+        if t.GetClass() == "PCB_VIA":
+            return (round(tomm(t.GetPosition().x), 2), round(tomm(t.GetPosition().y), 2)) in stub_ends
+        return abs(t.GetWidth() - w) <= 1000
+    gone = [t for t in b.GetTracks() if t.GetNetname() in nets and not keep(t)]
     for t in gone:
         b.Remove(t)
-    print(f"ripped up {len(gone)} tracks / vias of {len(nets)} open nets: {sorted(nets)}")
+    print(f"ripped up {len(gone)} tracks / vias of {len(nets)} open nets (the stubs stay): {sorted(nets)}")
     pcbnew.SaveBoard(dst, b)
     print("saved", dst)
 

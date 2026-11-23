@@ -23,13 +23,13 @@ import netroles as NR
 import toolenv as TE
 
 KDIR = Path(__file__).resolve().parent.parent
-STAGES = [("s1", "power", False), ("s1b", "power", True), ("s2", "audio", True), ("s3", "signals", True)]      # (name, DSN stage, narrow classes)
+STAGES = [("s1", "power", False), ("s1b", "power", True), ("s2", "audio", True), ("s3", "signals", True), ("s3b", "signals", True)]      # (name, DSN stage, narrow classes); s3b = second pass, see below
 BAD = ("clearance", "shorting_items", "hole_clearance", "copper_edge_clearance")
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--board", default="routing/staged6/s0_prep.kicad_pcb")
 ap.add_argument("--first", default="s1")
-ap.add_argument("--last", default="s3")
+ap.add_argument("--last", default="s3", help="s3b is the second pass: it rips up the nets still open after s3 and routes them again as whole nets (run_stages.py --board routing/staged6/s3_out.kicad_pcb --first s3b --last s3b)")
 ap.add_argument("--port", type=int, default=None, help="Freerouting REST port (default: found from the running server)")
 a = ap.parse_args()
 OUT = KDIR / "routing" / "staged6"
@@ -86,7 +86,11 @@ if not board.exists():                               # step 0: fan-out stubs of 
         sys.exit("[s0] some pad has no room for its stub: stop (check_flow.py says which)")
 for name, dsn_stage, narrow in STAGES[names.index(a.first):names.index(a.last) + 1]:
     inp = OUT / f"{name}_in.kicad_pcb"
-    shutil.copy(board, inp)
+    if name == "s3b":                                # second pass: rip up the unfinished nets of s3 (the stubs stay), then route the whole stage again
+        r = run([TE.KICAD_PY, "-I", "scripts/route_stage.py", "ripup", str(board), str(inp), str(OUT / "s3_drc.json")])
+        print(f"[{name}] " + next((l for l in r.stdout.splitlines() if l.startswith("ripped")), r.stdout[-200:] + r.stderr[-200:])[:200], flush=True)
+    else:
+        shutil.copy(board, inp)
     companions(board, inp, narrow and name != "s1")
     r = run([TE.KICAD_PY, "-I", "scripts/route_stage.py", "dsn", str(inp), str(OUT / f"{name}.dsn"), dsn_stage])
     print(f"[{name}] dsn: " + next((l for l in r.stdout.splitlines() if l.startswith("export")), r.stdout[-200:] + r.stderr[-200:]), flush=True)
