@@ -1,0 +1,1128 @@
+(session "Senario stage 1b: leftover rail branches (0.2 / 0.3)"
+  (base_design "Senario stage 1b: leftover rail branches (0.2 / 0.3)")
+  (placement
+    (resolution um 10)
+    (component "4ms_Jack:EighthInch_PJ398SM"
+      (place "J_GATEIN2" 1156000 -805000 front 90)
+      (place "J_AOUT4" 1156000 -209700 front 90)
+      (place "J_AIN2" 54000 -209700 front 90)
+      (place "J_GATEIN1" 54000 -805000 front 90)
+      (place "J_CVOUT1" 962000 -75000 front 90)
+      (place "J_AOUT3" 1156000 -75000 front 90)
+      (place "J_AOUT2" 1059000 -209700 front 90)
+      (place "J_CVIN2" 248000 -209700 front 90)
+      (place "J_AIN1" 54000 -75000 front 90)
+      (place "J_AIN4" 151000 -209700 front 90)
+      (place "J_CVOUT2" 962000 -209700 front 90)
+      (place "J_AOUT1" 1059000 -75000 front 90)
+      (place "J_CVIN1" 248000 -75000 front 90)
+      (place "J_CLKOUT" 1156000 -507700 front 90)
+      (place "J_GATEOUT2" 865000 -209700 front 90)
+      (place "J_CLKIN" 54000 -507700 front 90)
+      (place "J_GATEOUT1" 865000 -75000 front 90)
+      (place "J_CVIN3" 345000 -75000 front 90)
+      (place "J_CVIN4" 345000 -209700 front 90)
+      (place "J_AIN3" 151000 -75000 front 90)
+    )
+    (component "MountingHole:MountingHole_2.7mm_M2.5"
+      (place H2 1540000 -80000 front 0)
+      (place H3 170000 -1040000 front 0)
+      (place H5 1760000 -80000 front 0)
+      (place H4 1040000 -1040000 front 0)
+      (place H6 1980000 -80000 front 0)
+      (place H1 1320000 -80000 front 0)
+    )
+    (component "4ms_Jack:EighthInch_Stereo_PJ366ST"
+      (place "J_MIDIOUT1" 1156000 -1010000 front 90)
+      (place "J_MIDIIN1" 54000 -1010000 front 90)
+    )
+    (component "OK_Switch:SW_Tact_RGB_Lakeview_TL1-DNNFN-RCWN_THT"
+      (place "SW_BTN5" 800000 -1028600 front 0)
+      (place "SW_BTN7" 150000 -805000 front 0)
+      (place "SW_BTN1" 280000 -1028600 front 0)
+      (place "SW_BTN6" 930000 -1028600 front 0)
+      (place "SW_BTN4" 670000 -1028600 front 0)
+      (place "SW_BTN2" 410000 -1028600 front 0)
+      (place "SW_BTN3" 540000 -1028600 front 0)
+      (place "SW_BTN8" 1060000 -805000 front 0)
+    )
+    (component "OK_Switch:SW_Cherry_MX_SK6812-EC20"
+      (place "SW_MX3" 697500 -557000 front 180)
+      (place "SW_MX4" 882500 -557000 front 180)
+      (place "SW_MX5" 327500 -742000 front 180)
+      (place "SW_MX2" 512500 -557000 front 180)
+      (place "SW_MX8" 882500 -742000 front 180)
+      (place "SW_MX6" 512500 -742000 front 180)
+      (place "SW_MX7" 697500 -742000 front 180)
+      (place "SW_MX1" 327500 -557000 front 180)
+    )
+    (component "Daisy_Seed_Misc:ALPS-RS6011_60mm_Panel"
+      (place SL1 605000 -919000 front 0)
+    )
+    (component "OK_Encoder:Encoder_Bourns_PEC11R-4x20K-S_THT"
+      (place ENC4 851000 -353700 front 0)
+      (place ENC3 687000 -353700 front 0)
+      (place ENC2 523000 -353700 front 0)
+      (place ENC1 359000 -353700 front 0)
+    )
+    (component "OK_Pot:Pot_Rotary_Alps_RK09K-knurl20_THT"
+      (place VR1 61500 -338700 front 180)
+      (place VR2 1148500 -338700 front 180)
+    )
+    (component "Daisy_Seed_Misc:OLED_0.96in_SPI_Module_HS96L01W4S03"
+      (place "J_OLED1" 528800 -20700 front 0)
+    )
+    (component "OK_Switch:SW_Tact_RGB_Lakeview_TL16-NND6W-FN_THT"
+      (place "SW_BTN9" 150000 -919000 front 0)
+      (place "SW_BTN10" 1060000 -919000 front 0)
+    )
+    (component "OK_Pot:Pot_Rotary_Alpha_RD901F-flat15_THT"
+      (place VR3 212000 -339000 front 90)
+      (place VR4 998000 -339000 front 270)
+    )
+    (component "OK_Connector:USB_C_Vertical_Hroparts_TYPE-C-31-D-14D_SMD"
+      (place "J_USB1" 431750 -106800 front 90)
+    )
+    (component "Bourns_PTL:Bourns_PTL20_Slide_LED"
+      (place PTL2 1060000 -582500 front 90)
+      (place PTL1 150000 -582500 front 90)
+    )
+    (component "4ms_Connector_Card:CardSlot_MicroSD_YamaichiPJS008U-3000"
+      (place "J_SD1" 786250 -130800 front 90)
+    )
+    (component "Resistor_SMD:R_0603_1608Metric"
+      (place R114 487500 -1017500 back 90)
+      (place R102 1120000 -445000 back 90)
+      (place R120 670000 -1005000 back 90)
+      (place R117 567500 -937500 back 90)
+      (place R125 720000 -987500 back 90)
+      (place R49 750000 -35000 back 90)
+      (place R12 310000 -257500 back 90)
+      (place R119 590000 -935000 back 90)
+      (place R126 720000 -947500 back 90)
+      (place R62 490000 -505000 back 90)
+      (place R104 770000 -762500 back 90)
+      (place R54 832500 -35000 back 90)
+      (place R16 290000 -392500 back 90)
+      (place R5 872500 -95000 back 90)
+      (place R72 322500 -125000 back 90)
+      (place R78 320000 -665000 back 90)
+      (place R24 950000 -217500 back 90)
+      (place R123 765000 -960000 back 90)
+      (place R122 742500 -955000 back 90)
+      (place R96 880000 -315000 back 90)
+      (place R46 730000 -120000 back 90)
+      (place R58 940000 -95000 back 90)
+      (place R11 200000 -205000 back 90)
+      (place R121 742500 -992500 back 90)
+      (place R141 1075000 -422500 back 90)
+      (place R124 545000 -940000 back 90)
+      (place R73 347500 -230000 back 90)
+      (place R110 495000 -980000 back 90)
+      (place R77 97500 -822500 back 90)
+      (place R56 850000 -95000 back 90)
+      (place R112 465000 -1002500 back 90)
+      (place R113 540000 -1005000 back 90)
+      (place R106 380000 -150000 back 90)
+      (place R105 737500 -157500 back 90)
+      (place R137 860000 -897500 back 90)
+      (place R86 132500 -485000 back 90)
+      (place R13 485000 -345000 back 90)
+      (place R26 312500 -392500 back 270)
+      (place R81 997500 -810000 back 270)
+      (place R17 530000 -347500 back 270)
+      (place R84 80000 -550000 back 270)
+      (place R131 460000 -797500 back 270)
+      (place R28 852500 -332500 back 270)
+      (place R41 640000 -50000 back 270)
+      (place R93 940000 -312500 back 270)
+      (place R118 617500 -1027500 back 270)
+      (place R100 290000 -867500 back 270)
+      (place R57 917500 -95000 back 270)
+      (place R21 437500 -572500 back 270)
+      (place R47 730000 -82500 back 270)
+      (place R129 397500 -875000 back 270)
+      (place R128 420000 -837500 back 270)
+      (place R130 850000 -860000 back 270)
+      (place R39 225000 -175000 back 270)
+      (place R127 420000 -875000 back 270)
+      (place R7 890000 -197500 back 270)
+      (place R18 460000 -275000 back 270)
+      (place R76 75000 -822500 back 270)
+      (place R32 322500 -162500 back 270)
+      (place R53 830000 -95000 back 270)
+      (place R92 890000 -352500 back 270)
+      (place R90 945000 -350000 back 270)
+      (place R20 537500 -617500 back 270)
+      (place R80 997500 -847500 back 270)
+      (place R83 955000 -742500 back 270)
+      (place R79 347500 -672500 back 180)
+      (place R66 427500 -125000 back 180)
+      (place R31 917500 -185000 back 180)
+      (place R60 425000 -495000 back 180)
+      (place R30 430000 -277500 back 180)
+      (place R132 857500 -830000 back 180)
+      (place R35 610000 -85000 back 180)
+      (place R74 265000 -285000 back 180)
+      (place R88 917500 -507500 back 180)
+      (place R64 255000 -102500 back 180)
+      (place R51 992500 -127500 back 180)
+      (place R33 217500 -127500 back 180)
+      (place R36 575000 -65000 back 180)
+      (place R59 460000 -495000 back 180)
+      (place R43 575000 -42500 back 180)
+      (place R101 537500 -490000 back 180)
+      (place R136 750000 -897500 back 180)
+      (place R15 230000 -212500 back 180)
+      (place R40 612500 -42500 back 180)
+      (place R67 245000 -237500 back 180)
+      (place R4 800000 -105000 back 180)
+      (place R75 302500 -287500 back 180)
+      (place R55 835000 -65000 back 180)
+      (place R23 1037500 -207500 back 180)
+      (place R82 955000 -772500 back 180)
+      (place R99 1032500 -380000 back 180)
+      (place R34 575000 -85000 back 180)
+      (place R69 282500 -237500 back 180)
+      (place R138 750000 -925000 back 180)
+      (place R87 152500 -542500 back 180)
+      (place R42 452500 -20000 back 180)
+      (place R68 217500 -260000 back 180)
+      (place R63 460000 -515000 back 180)
+      (place R98 1030000 -400000 back 180)
+      (place R89 917500 -485000 back 180)
+      (place R38 497500 -92500 back 180)
+      (place R14 207500 -235000 back 180)
+      (place R65 307500 -87500 back 180)
+      (place R71 292500 -152500 back 180)
+      (place R85 87500 -520000 back 180)
+      (place R37 610000 -65000 back 180)
+      (place R45 537500 -250000 back 180)
+      (place R6 830000 -165000 back 180)
+      (place R27 352500 -102500 back 180)
+      (place R48 720000 -52500 back 0)
+      (place R22 420000 -322500 back 0)
+      (place R107 802500 -20000 back 0)
+      (place R140 217500 -432500 back 0)
+      (place R95 930000 -162500 back 0)
+      (place R52 720000 -30000 back 0)
+      (place R135 412500 -927500 back 0)
+      (place R111 582500 -972500 back 0)
+      (place R108 680000 -890000 back 0)
+      (place R133 412500 -905000 back 0)
+      (place R19 317500 -230000 back 0)
+      (place R109 465000 -972500 back 0)
+      (place R94 992500 -262500 back 0)
+      (place R50 872500 -65000 back 0)
+      (place R115 592500 -997500 back 0)
+      (place R3 137500 -565000 back 0)
+      (place R29 860000 -237500 back 0)
+      (place R97 895000 -260000 back 0)
+      (place R91 870000 -382500 back 0)
+      (place R134 450000 -910000 back 0)
+      (place R139 365000 -612500 back 0)
+      (place R44 490000 -50000 back 0)
+      (place R8 860000 -200000 back 0)
+      (place R25 347500 -635000 back 0)
+      (place R61 302500 -435000 back 0)
+      (place R9 390000 -120000 back 0)
+      (place R10 427500 -100000 back 0)
+      (place R116 545000 -972500 back 0)
+      (place R70 292500 -130000 back 0)
+    )
+    (component "Capacitor_SMD:C_0603_1608Metric"
+      (place C35 390000 -97500 back 0)
+      (place C96 470000 -580000 back 0)
+      (place C12 255000 -442500 back 0)
+      (place C79 402500 -620000 back 0)
+      (place C91 335000 -700000 back 0)
+      (place C14 1097500 -547500 back 0)
+      (place C34 312500 -635000 back 0)
+      (place C19 407500 -760000 back 0)
+      (place C78 582500 -895000 back 0)
+      (place C93 522500 -700000 back 0)
+      (place C72 1020000 -320000 back 0)
+      (place C38 287500 -207500 back 0)
+      (place C21 37500 -620000 back 0)
+      (place C67 490000 -250000 back 0)
+      (place C18 217500 -870000 back 0)
+      (place C36 852500 -295000 back 270)
+      (place C68 887500 -162500 back 270)
+      (place C80 720000 -912500 back 270)
+      (place C94 492500 -700000 back 270)
+      (place C29 260000 -207500 back 270)
+      (place C54 525000 -280000 back 270)
+      (place C73 990000 -337500 back 270)
+      (place C53 895000 -95000 back 270)
+      (place C1 90000 -737500 back 270)
+      (place C45 442500 -72500 back 270)
+      (place C49 772500 -32500 back 270)
+      (place C59 527500 -460000 back 270)
+      (place C90 697500 -782500 back 270)
+      (place C71 982500 -422500 back 270)
+      (place C75 77500 -945000 back 270)
+      (place C4 25000 -725000 back 270)
+      (place C92 867500 -515000 back 270)
+      (place C46 690000 -55000 back 270)
+      (place C64 282500 -260000 back 180)
+      (place C25 797500 -62500 back 180)
+      (place C40 525000 -120000 back 180)
+      (place C87 500000 -20000 back 180)
+      (place C47 497500 -70000 back 180)
+      (place C31 287500 -185000 back 180)
+      (place C56 425000 -515000 back 180)
+      (place C70 870000 -405000 back 180)
+      (place C27 305000 -310000 back 180)
+      (place C95 647500 -765000 back 180)
+      (place C52 802500 -40000 back 180)
+      (place C66 420000 -300000 back 180)
+      (place C43 452500 -42500 back 180)
+      (place C39 432500 -150000 back 180)
+      (place C82 537500 -910000 back 180)
+      (place C61 465000 -535000 back 180)
+      (place C58 535000 -405000 back 180)
+      (place C42 487500 -115000 back 180)
+      (place C50 910000 -65000 back 180)
+      (place C89 522500 -680000 back 180)
+      (place C76 407500 -565000 back 180)
+      (place C55 537500 -57500 back 180)
+      (place C23 177500 -997500 back 180)
+      (place C77 415000 -740000 back 180)
+      (place C65 292500 -110000 back 180)
+      (place C32 512500 -597500 back 90)
+      (place C85 965000 -705000 back 90)
+      (place C84 965000 -652500 back 90)
+      (place C63 457500 -117500 back 90)
+      (place C17 110000 -582500 back 90)
+      (place C74 1030000 -177500 back 90)
+      (place C30 507500 -345000 back 90)
+      (place C88 890000 -515000 back 90)
+    )
+    (component "Capacitor_SMD:C_0805_2012Metric"
+      (place C13 1060000 -492500 back 270)
+      (place C57 502500 -395000 back 270)
+      (place C41 530000 -90000 back 270)
+      (place C15 1130000 -492500 back 270)
+      (place C44 420000 -30000 back 270)
+      (place C37 320000 -197500 back 270)
+      (place C24 762500 -67500 back 180)
+      (place C11 132500 -862500 back 180)
+      (place C28 167500 -235000 back 180)
+      (place C51 535000 -312500 back 180)
+      (place C83 497500 -912500 back 180)
+      (place C81 522500 -802500 back 180)
+      (place C2 45000 -692500 back 180)
+      (place C33 917500 -210000 back 180)
+      (place C60 425000 -540000 back 180)
+      (place C5 47500 -532500 back 0)
+      (place C48 535000 -515000 back 0)
+      (place C20 62500 -585000 back 0)
+      (place C16 1110000 -522500 back 0)
+      (place C69 897500 -130000 back 0)
+      (place C9 57500 -720000 back 0)
+      (place C62 502500 -462500 back 90)
+      (place C10 77500 -645000 back 90)
+      (place C26 200000 -165000 back 90)
+      (place C22 42500 -647500 back 90)
+      (place C86 665000 -52500 back 90)
+    )
+    (component "Package_SO:SSOP-28_5.3x10.2mm_P0.65mm"
+      (place "U_IO1" 425000 -677500 back 270)
+      (place "U_IO3" 780000 -832500 back 270)
+      (place "U_IO2" 600000 -832500 back 270)
+    )
+    (component "Package_TO_SOT_SMD:SOT-23-6"
+      (place "U_BUCK1" 1095000 -487500 back 270)
+      (place "U_USB1" 252500 -317500 back 180)
+    )
+    (component "Package_SO:MSOP-10_3x3mm_P0.5mm"
+      (place "U_DAC1" 815000 -135000 back 180)
+    )
+    (component "Package_TO_SOT_SMD:SOT-23"
+      (place U2 140000 -597500 back 180)
+      (place Q3 100000 -492500 back 180)
+      (place Q2 965000 -807500 back 270)
+      (place Q1 87500 -780000 back 270)
+    )
+    (component "Capacitor_SMD:CP_Elec_6.3x7.7"
+      (place C7 1017500 -612500 back 270)
+      (place C3 230000 -807500 back 270)
+      (place C6 217500 -492500 back 0)
+      (place C8 362500 -365000 back 90)
+    )
+    (component "Package_TO_SOT_SMD:SOT-23-5"
+      (place "U_LS1" 607500 -755000 back 180)
+      (place U5 1025000 -347500 back 0)
+      (place U3 1002500 -190000 back 270)
+      (place U4 912500 -295000 back 270)
+    )
+    (component "Diode_SMD:D_SOD-323F"
+      (place D2 120000 -527500 back 90)
+      (place D1 80000 -685000 back 270)
+      (place D3 290000 -827500 back 270)
+    )
+    (component "Package_SO:TSSOP-28_4.4x9.7mm_P0.65mm"
+      (place "U_LED2" 487500 -860000 back 270)
+      (place "U_LED1" 652500 -942500 back 270)
+      (place "U_CODEC1" 445000 -430000 back 180)
+    )
+    (component "Inductor_SMD:L_0603_1608Metric"
+      (place FB3 102500 -612500 back 180)
+      (place FB1 172500 -860000 back 180)
+      (place FB2 155000 -512500 back 270)
+    )
+    (component "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+      (place "U_CVI1" 487500 -202500 back 270)
+      (place "U_A2" 590000 -135000 back 270)
+      (place "U_CVO1" 930000 -425000 back 180)
+      (place "U_A1" 397500 -217500 back 180)
+      (place "U_A3" 682500 -122500 back 180)
+    )
+    (component "Daisy-Boards:DAISY_SEED2_DFM_3D"
+      (place "U_SEED1" 560000 -730000 back 270)
+    )
+    (component "Daisy_Seed_Misc:PinSocket_2x05_P1.27mm_SMD_Boomele_C59983"
+      (place "J_SEED_A" 600450 -220000 back 0)
+      (place "J_SEED_B" 600450 -290000 back 0)
+      (place "J_SEED_E" 800450 -220000 back 0)
+      (place "J_SEED_C" 600000 -690450 back 270)
+      (place "J_SEED_D" 800000 -690450 back 270)
+    )
+    (component "Resistor_SMD:R_1206_3216Metric"
+      (place R1 465000 -310000 back 180)
+      (place R2 510000 -145000 back 180)
+    )
+    (component "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"
+      (place "U_MUX1" 897500 -677500 back 270)
+    )
+    (component "Inductor_SMD:L_Changjiang_FNR4030S"
+      (place L1 1055000 -535000 back 0)
+    )
+    (component "Package_DIP:SMDIP-6_W9.53mm"
+      (place U6 340000 -490000 back 180)
+    )
+    (component "4ms_Connector:Pins_2x05_2.54mm_TH_EurorackPower_Shrouded"
+      (place "J_PWR1" 225000 -650000 back 180)
+    )
+    (component "Resistor_SMD:R_1210_3225Metric"
+      (place R103 1117500 -975000 back 180)
+    )
+    (component "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
+      (place U1 127500 -672500 back 270)
+    )
+  )
+  (was_is
+  )
+  (routes 
+    (resolution um 10)
+    (parser
+      (host_cad "KiCad's Pcbnew")
+      (host_version "10.0.7")
+    )
+    (library_out 
+      (padstack "Via[0-3]_600:300_um"
+        (shape
+          (circle F.Cu 6000 0 0)
+        )
+        (shape
+          (circle In1.Cu 6000 0 0)
+        )
+        (shape
+          (circle In2.Cu 6000 0 0)
+        )
+        (shape
+          (circle B.Cu 6000 0 0)
+        )
+        (attach off)
+      )
+      (padstack "Via[0-3]_800:400_um"
+        (shape
+          (circle F.Cu 8000 0 0)
+        )
+        (shape
+          (circle In1.Cu 8000 0 0)
+        )
+        (shape
+          (circle In2.Cu 8000 0 0)
+        )
+        (shape
+          (circle B.Cu 8000 0 0)
+        )
+        (attach off)
+      )
+    )
+    (network_out 
+      (net "+5V_LED"
+        (wire
+          (path F.Cu 3000
+            334000 -523440
+            298584 -523440
+            227628 -452484
+            219565 -452484
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            225750 -432500
+            219565 -438685
+            219565 -452484
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            334000 -523440
+            334000 -519508
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            494224 -527742
+            338302 -527742
+            334000 -523440
+          )
+        )
+        (via "Via[0-3]_800:400_um" 219565 -452484
+        )
+        (wire
+          (path F.Cu 3000
+            519000 -523017
+            514275 -527742
+            494224 -527742
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            494224 -527742
+            494224 -530104
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            482894 -580000
+            477750 -580000
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            546521 -699050
+            546521 -658578
+            503131 -615188
+            503131 -600237
+            482894 -580000
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            482894 -580000
+            482894 -546910
+            494224 -535580
+            494224 -530104
+          )
+        )
+        (via "Via[0-3]_800:400_um" 494224 -530104
+        )
+        (wire
+          (path F.Cu 3000
+            1030000 -814000
+            917000 -701000
+            897517 -701000
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            519000 -523017
+            704000 -523017
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            704000 -516000
+            704000 -523017
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            519000 -516000
+            519000 -523017
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            334000 -516000
+            334000 -519508
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            119000 -928000
+            107819 -916819
+            107819 -849599
+            115286 -842132
+            115286 -818714
+            120000 -814000
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            250000 -1037600
+            140400 -928000
+            119000 -928000
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            770000 -1037600
+            735233 -1072367
+            674767 -1072367
+            640000 -1037600
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            530250 -700000
+            545571 -700000
+            546521 -699050
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            546521 -699050
+            577416 -729945
+            594633 -729945
+            607864 -743176
+            607864 -753489
+            618875 -764500
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            380000 -1037600
+            414767 -1072367
+            475233 -1072367
+            510000 -1037600
+          )
+        )
+      )
+      (net +3V3A
+        (wire
+          (path F.Cu 3000
+            137000 -364000
+            169131 -331869
+            479591 -331869
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            1047500 -432500
+            1025021 -410021
+            981848 -410021
+            955311 -383484
+            531206 -383484
+            479591 -331869
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            982648 -517106
+            965000 -534754
+            965000 -644750
+          )
+        )
+        (via "Via[0-3]_800:400_um" 982648 -517106
+        )
+        (wire
+          (path F.Cu 3000
+            1047500 -432500
+            982648 -497352
+            982648 -517106
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            479591 -288228
+            479591 -331869
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            497750 -250000
+            497750 -266239
+            479591 -284398
+            479591 -288228
+          )
+        )
+        (via "Via[0-3]_800:400_um" 479591 -288228
+        )
+        (wire
+          (path F.Cu 3000
+            1047500 -432500
+            1060702 -419298
+            1108598 -419298
+            1111105 -421805
+            1160395 -421805
+            1173500 -408700
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            941950 -652750
+            954332 -665132
+            954332 -718808
+            963697 -728173
+            963697 -755306
+            955000 -764003
+            955000 -797142
+            948683 -803459
+            948683 -900183
+            955000 -906500
+          )
+        )
+      )
+      (net +3V3
+        (wire
+          (path B.Cu 2000
+            132500 -476750
+            205277 -476750
+            238894 -443133
+            238894 -438936
+            250512 -427318
+            298476 -427318
+            304225 -433067
+            304225 -439661
+            379964 -515400
+            387650 -515400
+          )
+        )
+        (wire
+          (path B.Cu 2000
+            402250 -655006
+            400506 -656750
+          )
+        )
+        (wire
+          (path B.Cu 2000
+            132500 -476750
+            123489 -485761
+            123489 -496231
+            114243 -505477
+            114243 -523643
+            146753 -556153
+            148952 -556153
+            159846 -567047
+            159846 -600149
+            145369 -614626
+            124132 -614626
+            119912 -610406
+            119912 -609331
+            114023 -603442
+            90442 -603442
+            72000 -585000
+          )
+        )
+        (wire
+          (path B.Cu 2000
+            451750 -515000
+            464800 -528050
+            464800 -540238
+            462034 -543004
+            454542 -543004
+            446578 -550968
+            426468 -550968
+            415500 -540000
+          )
+        )
+      )
+      (net +12V
+        (wire
+          (path B.Cu 3000
+            35500 -692500
+            21255 -678255
+            21255 -396219
+            116824 -300650
+            164894 -300650
+            172859 -308615
+            219788 -308615
+            229632 -298771
+            272076 -298771
+            283202 -287645
+            283202 -285426
+            297832 -270796
+            301710 -270796
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            450375 -310000
+            450375 -313066
+            431963 -331478
+            418449 -331478
+            390488 -359439
+            354739 -359439
+            323124 -327824
+            323124 -322591
+            320942 -320409
+            320942 -285112
+            309567 -273737
+            304651 -273737
+            301710 -270796
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            638718 -255544
+            611634 -255544
+            605446 -261732
+            605446 -308572
+            591241 -322777
+            570527 -322777
+            562568 -314818
+            562568 -314014
+            545869 -297315
+            534565 -297315
+            525000 -287750
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            84316 -745250
+            72399 -757167
+            72399 -773247
+            66428 -779218
+            66428 -839192
+            69242 -842006
+            69242 -904793
+            119892 -955443
+            129661 -955443
+            150001 -935103
+            150001 -903327
+            175049 -878279
+            186221 -878279
+            230000 -834500
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            303650 -215900
+            301710 -217840
+            301710 -270796
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            862250 -405000
+            862250 -402097
+            715697 -255544
+            638718 -255544
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            638718 -255544
+            638718 -138451
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            84316 -745250
+            90000 -745250
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            67000 -720000
+            67000 -727934
+            84316 -745250
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            1060000 -502000
+            1060000 -542696
+            1045408 -557288
+            1033460 -557288
+            985761 -509589
+            984156 -509589
+            930000 -455433
+            930000 -445111
+            909889 -425000
+            905250 -425000
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            525000 -287750
+            516533 -296217
+            464158 -296217
+            450375 -310000
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            303650 -215900
+            340044 -215900
+            342046 -213898
+            369148 -213898
+            372750 -217500
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            295250 -207500
+            303650 -215900
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            657750 -122500
+            653427 -122500
+            638718 -137209
+            638718 -138451
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            586442 -175901
+            623892 -138451
+            638718 -138451
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            590000 -159750
+            590000 -172343
+            586442 -175901
+          )
+        )
+        (via "Via[0-3]_800:400_um" 638718 -138451
+        )
+        (via "Via[0-3]_800:400_um" 586442 -175901
+        )
+        (wire
+          (path B.Cu 3000
+            905250 -425000
+            899786 -425000
+            888560 -413774
+            871024 -413774
+            862250 -405000
+          )
+        )
+      )
+      (net +5V
+        (wire
+          (path F.Cu 3000
+            449150 -481428
+            845644 -481428
+            920244 -406828
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            979976 -334182
+            979975 -334182
+            979975 -344199
+            920244 -403930
+            920244 -406828
+          )
+        )
+        (via "Via[0-3]_800:400_um" 920244 -406828
+        )
+        (wire
+          (path B.Cu 3000
+            406194 -527646
+            405885 -527337
+            405885 -518881
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            449150 -481428
+            411697 -518881
+            405885 -518881
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            473625 -446250
+            466289 -446250
+            454965 -457574
+            454965 -475614
+            454964 -475614
+            449150 -481428
+          )
+        )
+        (via "Via[0-3]_800:400_um" 405885 -518881
+        )
+        (via "Via[0-3]_800:400_um" 449150 -481428
+        )
+        (wire
+          (path B.Cu 3000
+            160282 -626443
+            174825 -611900
+            216715 -611900
+            224379 -604236
+            224379 -554331
+            265752 -512958
+            265752 -445502
+            262750 -442500
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            110375 -612500
+            124318 -626443
+            160282 -626443
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            123000 -862500
+            161233 -824267
+            161233 -767833
+            167833 -761233
+            177691 -761233
+            200780 -738144
+            200780 -726726
+            160282 -686228
+            160282 -626443
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            502500 -453000
+            495750 -446250
+            473625 -446250
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            1013625 -338000
+            1013620 -338000
+          )
+        )
+      )
+      (net "-12V"
+        (wire
+          (path F.Cu 3000
+            931676 -403616
+            923032 -394972
+            889400 -394972
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            954750 -425000
+            949885 -425000
+            931676 -406791
+            931676 -403616
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            889400 -394972
+            889400 -381073
+            864052 -355725
+            854466 -355725
+            722842 -224101
+            722842 -133938
+            711404 -122500
+            707250 -122500
+          )
+        )
+        (via "Via[0-3]_800:400_um" 889400 -394972
+        )
+        (via "Via[0-3]_800:400_um" 931676 -403616
+        )
+        (wire
+          (path F.Cu 3000
+            11228 -569285
+            23820 -569285
+            81942 -511163
+            189489 -511163
+          )
+        )
+        (via "Via[0-3]_800:400_um" 11228 -569285
+        )
+        (wire
+          (path B.Cu 3000
+            25000 -732750
+            11228 -718978
+            11228 -569285
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            190500 -492500
+            190500 -510152
+            189489 -511163
+          )
+        )
+        (via "Via[0-3]_800:400_um" 189489 -511163
+        )
+      )
+      (net "-12V_IN"
+        (wire
+          (path B.Cu 3000
+            155000 -520375
+            212300 -577675
+            212300 -599200
+          )
+        )
+      )
+      (net "+12V_FB"
+        (wire
+          (path F.Cu 3000
+            101454 -682407
+            168120 -682407
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            191940 -824647
+            205797 -810790
+            205797 -720084
+            168120 -682407
+          )
+        )
+        (wire
+          (path F.Cu 3000
+            191940 -824647
+            191940 -838211
+            195958 -842229
+          )
+        )
+        (wire
+          (path B.Cu 3000
+            180375 -860000
+            195958 -844417
+            195958 -842229
+          )
+        )
+        (via "Via[0-3]_800:400_um" 195958 -842229
+        )
+        (via "Via[0-3]_800:400_um" 191940 -824647
+        )
+        (via "Via[0-3]_800:400_um" 168120 -682407
+        )
+        (via "Via[0-3]_800:400_um" 101454 -682407
+        )
+        (wire
+          (path B.Cu 3000
+            80000 -674000
+            93047 -674000
+            101454 -682407
+          )
+        )
+      )
+      (net "+12V_IN"
+        (wire
+          (path B.Cu 3000
+            212300 -700800
+            212300 -815144
+            167444 -860000
+            164625 -860000
+          )
+        )
+      )
+    )
+  )
+)
