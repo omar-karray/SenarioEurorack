@@ -70,10 +70,11 @@ def free(x, y, r):
     l, t, rr, bt = x - r, y - r, x + r, y + r
     if l < BX0 + EDGE or t < BY0 + EDGE or rr > BX1 - EDGE or bt > BY1 - EDGE:
         return False
-    for c in {(int(x // CELL), int(y // CELL))}:
-        for o in boxes.get(c, ()):
-            if rr > o[0] and l < o[2] and bt > o[1] and t < o[3]:
-                return False
+    for cx in range(int(l // CELL), int(rr // CELL) + 1):                     # every cell the square touches
+        for cy in range(int(t // CELL), int(bt // CELL) + 1):
+            for o in boxes.get((cx, cy), ()):
+                if rr > o[0] and l < o[2] and bt > o[1] and t < o[3]:
+                    return False
     return True
 
 

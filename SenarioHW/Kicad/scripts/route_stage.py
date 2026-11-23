@@ -68,24 +68,30 @@ def prep(src, dst):
     def free(x, y, r):
         if x - r < BX0 + EDGE or y - r < BY0 + EDGE or x + r > BX1 - EDGE or y + r > BY1 - EDGE:
             return False
-        for o in boxes.get((int(x // CELL), int(y // CELL)), ()):
-            if x + r > o[0] and x - r < o[2] and y + r > o[1] and y - r < o[3]:
-                return False
+        for cx in range(int((x - r) // CELL), int((x + r) // CELL) + 1):      # every cell the square touches
+            for cy in range(int((y - r) // CELL), int((y + r) // CELL) + 1):
+                for o in boxes.get((cx, cy), ()):
+                    if x + r > o[0] and x - r < o[2] and y + r > o[1] and y - r < o[3]:
+                        return False
         return True
+
+    def seg_free(x0, y0, x1, y1, r):
+        n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 0.1))
+        return all(free(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, r) for k in range(1, n + 1))
 
     stubbed, unplaced = 0, []
     for p in gnd_pads:
         if p.HasHole():
             continue
         px, py = tomm(p.GetPosition().x), tomm(p.GetPosition().y)
-        layer = p.GetLayer()
+        layer = pcbnew.B_Cu if p.GetParentFootprint().GetLayer() == pcbnew.B_Cu else pcbnew.F_Cu     # pad.GetLayer() says F.Cu for the pads of a bottom-side part
         done = False
-        for dist in (0.9, 1.2, 1.5, 1.9, 2.3):
+        for dist in (0.9, 1.2, 1.5, 1.9, 2.3, 2.8, 3.4, 4.0):
             ang0 = 0 if layer == pcbnew.F_Cu else 0.2
-            for k in range(16):
-                a = 2 * math.pi * k / 16 + ang0
+            for k in range(32):
+                a = 2 * math.pi * k / 32 + ang0
                 x, y = px + dist * math.cos(a), py + dist * math.sin(a)
-                if free(x, y, VIA_D / 2 + CLEAR):
+                if free(x, y, VIA_D / 2 + CLEAR) and seg_free(px, py, x, y, 0.125):
                     tr = pcbnew.PCB_TRACK(b)
                     tr.SetStart(pcbnew.VECTOR2I(mm(px), mm(py)))
                     tr.SetEnd(pcbnew.VECTOR2I(mm(x), mm(y)))
