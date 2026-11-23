@@ -165,10 +165,25 @@ def dsn(src, dst, stage):
     print(f"export {ok}: stage {stage}: {len(keep)} nets routable, {removed} removed; fixed wires {fixed}; saved {dst}")
 
 
+def _key(t):
+    if t.GetClass() == "PCB_VIA":
+        return ("via", t.GetPosition().x, t.GetPosition().y, t.GetNetname())
+    return ("trk", t.GetLayer(), min((t.GetStart().x, t.GetStart().y), (t.GetEnd().x, t.GetEnd().y)), max((t.GetStart().x, t.GetStart().y), (t.GetEnd().x, t.GetEnd().y)), t.GetNetname())
+
+
 def ses(src, ses_file, dst):
+    """ImportSpecctraSES wipes the tracks and vias of the board and Freerouting writes only the wires it routed (the fixed ones of the earlier stages are not in the session):
+    keep a copy of the board's copper before the import and put back what the import did not bring."""
     b = pcbnew.LoadBoard(src)
-    n0 = len(list(b.GetTracks()))
-    print("import ses:", pcbnew.ImportSpecctraSES(b, ses_file), "track items", n0, "->", len(list(b.GetTracks())))
+    old = [(_key(t), t.Duplicate()) for t in b.GetTracks()]
+    print("import ses:", pcbnew.ImportSpecctraSES(b, ses_file), "board copper before:", len(old), "after the import:", len(list(b.GetTracks())))
+    have = {_key(t) for t in b.GetTracks()}
+    back = 0
+    for k, t in old:
+        if k not in have:
+            b.Add(t)
+            back += 1
+    print(f"put back {back} fixed tracks / vias of the earlier stages; board copper now {len(list(b.GetTracks()))}")
     pcbnew.SaveBoard(dst, b)
     print("saved", dst)
 
