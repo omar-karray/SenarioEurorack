@@ -17,7 +17,7 @@ for try in 1 2 3; do                                                  # back pla
   if "$KICAD_PY" -I "$HERE/place_back.py" "$OUT/Senario.kicad_pcb" 3000000 2>&1 | grep -v 'wxApp' | tee /tmp/place_back.log | grep -q 'back placement saved'; then grep -E 'HPWL|worst' /tmp/place_back.log; break; fi
   [ "$try" = 3 ] && { echo "place_back.py failed 3 times" >&2; exit 1; }
 done
-for try in 1 2 3; do                                                  # inner planes of the 4-layer board: In1.Cu GND, In2.Cu +3V3 (add_planes.py)
+for try in 1 2 3; do                                                  # inner planes of the 6-layer board: In1.Cu GND, In3.Cu +3V3, In4.Cu GND; In2.Cu stays a signal layer (add_planes.py)
   if "$KICAD_PY" -I "$HERE/add_planes.py" "$OUT/Senario.kicad_pcb" 2>&1 | grep -v 'wxApp' | grep -q 'planes saved'; then echo "planes ok"; break; fi
   [ "$try" = 3 ] && { echo "add_planes.py failed 3 times" >&2; exit 1; }
 done

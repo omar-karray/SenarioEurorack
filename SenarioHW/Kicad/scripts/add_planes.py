@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Inner planes of the 4-layer board (JLC04161H-7628, 1.6 mm: F.Cu 0.035 / prepreg 0.2104 / In1.Cu 0.0152 / core 1.065 / In2.Cu 0.0152 / prepreg 0.2104 / B.Cu 0.035):
+"""Inner planes of the 6-layer board (stack after the PCB design guide's recommended 6-layer: Sig / GND / Sig / PWR / GND / Sig):
 
-  In1.Cu = solid GND plane, In2.Cu = solid GND plane: every signal on F.Cu AND on B.Cu has a GND reference next to it (the audio, CV, I2C, SPI, SDMMC, USB), the two planes are tied together by the GND vias.
-  No power plane: +3V3 is the "Rail" net class (0.3 mm tracks) and +12V, -12V, +5V, +5V_LED, +3V3A, -10V_REF ... the "Power" net class (0.5 mm tracks) on the outer layers; local +3V3 / +5V pours are drawn after routing.
-  The outer layers get their GND pours AFTER routing (finish_routed.py), with stitching vias.
+  F.Cu   signal
+  In1.Cu solid GND plane
+  In2.Cu signal (routable: the audio / CV nets and whatever else the outer layers cannot take; it sits next to the In1 GND plane)
+  In3.Cu solid +3V3 plane (every +3V3 pad gets a stub and a via, like the GND pads)
+  In4.Cu solid GND plane
+  B.Cu   signal
+  The other rails (+12V, -12V, +5V, +5V_LED, +3V3A, -10V_REF ...) are the "Power" net class (tracks), the outer layers get their GND pours AFTER routing (finish_routed.py), with stitching vias.
+  The stackup block (thicknesses, prepreg) is NOT written here: take the JLCPCB 6-layer stackup you order (jlcpcb.com/impedance) and enter it in KiCad's board setup if you need impedance.
 
 Run with KiCad's Python from SenarioHW/Kicad:  add_planes.py [board.kicad_pcb]   (build.sh does it after place_back.py)"""
 import sys
@@ -15,12 +20,12 @@ BOARD_FILE = Path(sys.argv[1]) if len(sys.argv) > 1 else KDIR / "Senario.kicad_p
 INSET = 0.5                                   # mm from the board edge
 mm = pcbnew.FromMM
 b = pcbnew.LoadBoard(str(BOARD_FILE))
-assert b.GetCopperLayerCount() == 4, "the board is not 4 layers"
+assert b.GetCopperLayerCount() == 6, "the board is not 6 layers"
 for z in [zz for zz in b.Zones()]:
     b.Remove(z)
 bb = b.GetBoardEdgesBoundingBox()
 x0, y0, x1, y1 = bb.GetLeft() + mm(INSET), bb.GetTop() + mm(INSET), bb.GetRight() - mm(INSET), bb.GetBottom() - mm(INSET)
-for layer, net in ((pcbnew.In1_Cu, "GND"), (pcbnew.In2_Cu, "GND")):
+for layer, net in ((pcbnew.In1_Cu, "GND"), (pcbnew.In3_Cu, "+3V3"), (pcbnew.In4_Cu, "GND")):
     z = pcbnew.ZONE(b)
     z.SetLayer(layer)
     z.SetNet(b.FindNet(net))
@@ -45,6 +50,7 @@ for (rx0, ry0, rx1, ry1) in rects:
     k.SetIsRuleArea(True)
     ls = pcbnew.LSET()
     ls.AddLayer(pcbnew.F_Cu)
+    ls.AddLayer(pcbnew.In2_Cu)
     ls.AddLayer(pcbnew.B_Cu)
     k.SetLayerSet(ls)
     k.SetDoNotAllowTracks(True)
@@ -59,18 +65,4 @@ for (rx0, ry0, rx1, ry1) in rects:
     b.Add(k)
 pcbnew.ZONE_FILLER(b).Fill(b.Zones())
 pcbnew.SaveBoard(str(BOARD_FILE), b)
-txt = BOARD_FILE.read_text()
-if "(stackup" not in txt:                      # the stackup of the JLCPCB 4-layer 1.6 mm board, 7628 prepreg
-    stack = ('\t\t(stackup\n\t\t\t(layer "F.SilkS" (type "Top Silk Screen"))\n\t\t\t(layer "F.Paste" (type "Top Solder Paste"))\n'
-             '\t\t\t(layer "F.Mask" (type "Top Solder Mask") (color "Green") (thickness 0.01))\n\t\t\t(layer "F.Cu" (type "copper") (thickness 0.035))\n'
-             '\t\t\t(layer "dielectric 1" (type "prepreg") (thickness 0.2104) (material "7628") (epsilon_r 4.4) (loss_tangent 0.02))\n'
-             '\t\t\t(layer "In1.Cu" (type "copper") (thickness 0.0152))\n'
-             '\t\t\t(layer "dielectric 2" (type "core") (thickness 1.065) (material "FR4") (epsilon_r 4.6) (loss_tangent 0.02))\n'
-             '\t\t\t(layer "In2.Cu" (type "copper") (thickness 0.0152))\n'
-             '\t\t\t(layer "dielectric 3" (type "prepreg") (thickness 0.2104) (material "7628") (epsilon_r 4.4) (loss_tangent 0.02))\n'
-             '\t\t\t(layer "B.Cu" (type "copper") (thickness 0.035))\n'
-             '\t\t\t(layer "B.Mask" (type "Bottom Solder Mask") (color "Green") (thickness 0.01))\n\t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))\n'
-             '\t\t\t(layer "B.SilkS" (type "Bottom Silk Screen"))\n\t\t\t(copper_finish "ENIG")\n\t\t\t(dielectric_constraints no)\n\t\t)\n')
-    if "\t(setup\n" in txt:
-        BOARD_FILE.write_text(txt.replace("\t(setup\n", "\t(setup\n" + stack, 1))
-print("planes saved: In1.Cu GND, In2.Cu GND")
+print("planes saved: In1.Cu GND, In3.Cu +3V3, In4.Cu GND (In2.Cu signal)")

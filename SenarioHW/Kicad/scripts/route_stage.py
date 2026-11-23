@@ -35,54 +35,59 @@ def net_names(b):
     return sorted({p.GetNetname() for p in b.GetPads() if p.GetNetname()})
 
 
+PLANE_NETS = ("GND", "+3V3")          # nets that have a plane: In1 / In4 GND, In3 +3V3; every SMD pad of them gets a stub and a via
+
+
 def prep(src, dst):
     b = pcbnew.LoadBoard(src)
-    gnd = b.FindNet("GND")
+    nets = {n: b.FindNet(n) for n in PLANE_NETS}
     bb = b.GetBoardEdgesBoundingBox()
     BX0, BY0, BX1, BY1 = tomm(bb.GetLeft()), tomm(bb.GetTop()), tomm(bb.GetRight()), tomm(bb.GetBottom())
-    boxes = defaultdict(list)
+    boxes = defaultdict(list)                       # cell -> [(l, t, r, b, net or None)]; net None = an obstacle for every net (drills, vias, stubs)
     CELL = 4.0
 
-    def add_box(l, t, r, bt):
+    def add_box(l, t, r, bt, net):
         for cx in range(int(l // CELL), int(r // CELL) + 1):
             for cy in range(int(t // CELL), int(bt // CELL) + 1):
-                boxes[(cx, cy)].append((l, t, r, bt))
+                boxes[(cx, cy)].append((l, t, r, bt, net))
 
-    def add_item(it, infl):
+    def add_item(it, infl, net):
         q = it.GetBoundingBox()
-        add_box(tomm(q.GetLeft()) - infl, tomm(q.GetTop()) - infl, tomm(q.GetRight()) + infl, tomm(q.GetBottom()) + infl)
+        add_box(tomm(q.GetLeft()) - infl, tomm(q.GetTop()) - infl, tomm(q.GetRight()) + infl, tomm(q.GetBottom()) + infl, net)
 
-    gnd_pads = []
+    plane_pads = []
     for p in b.GetPads():
-        if p.GetNetname() == "GND":
-            gnd_pads.append(p)
-            if p.HasHole():
-                add_item(p, 0.0)
+        n = p.GetNetname()
+        if p.HasHole() or p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
+            add_item(p, CLEAR + 0.35, None)               # a drill: no via near it, whatever the net
         else:
-            add_item(p, CLEAR + (0.35 if p.HasHole() or p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH else 0.0))
+            add_item(p, CLEAR, n)
+        if n in nets and not p.HasHole():
+            plane_pads.append(p)
     for f in b.GetFootprints():
         for p in f.Pads():
             if p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
-                add_item(p, CLEAR + 0.3)
+                add_item(p, CLEAR + 0.3, None)
 
-    def free(x, y, r):
+    def free(x, y, r, net):
         if x - r < BX0 + EDGE or y - r < BY0 + EDGE or x + r > BX1 - EDGE or y + r > BY1 - EDGE:
             return False
         for cx in range(int((x - r) // CELL), int((x + r) // CELL) + 1):      # every cell the square touches
             for cy in range(int((y - r) // CELL), int((y + r) // CELL) + 1):
                 for o in boxes.get((cx, cy), ()):
+                    if o[4] == net:
+                        continue
                     if x + r > o[0] and x - r < o[2] and y + r > o[1] and y - r < o[3]:
                         return False
         return True
 
-    def seg_free(x0, y0, x1, y1, r):
+    def seg_free(x0, y0, x1, y1, r, net):
         n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 0.1))
-        return all(free(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, r) for k in range(1, n + 1))
+        return all(free(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, r, net) for k in range(1, n + 1))
 
-    stubbed, unplaced = 0, []
-    for p in gnd_pads:
-        if p.HasHole():
-            continue
+    stubbed, unplaced = defaultdict(int), []
+    for p in sorted(plane_pads, key=lambda q: (q.GetNetname() != "+3V3", q.GetParentFootprint().GetReference())):
+        net = p.GetNetname()
         px, py = tomm(p.GetPosition().x), tomm(p.GetPosition().y)
         layer = pcbnew.B_Cu if p.GetParentFootprint().GetLayer() == pcbnew.B_Cu else pcbnew.F_Cu     # pad.GetLayer() says F.Cu for the pads of a bottom-side part
         done = False
@@ -91,32 +96,32 @@ def prep(src, dst):
             for k in range(32):
                 a = 2 * math.pi * k / 32 + ang0
                 x, y = px + dist * math.cos(a), py + dist * math.sin(a)
-                if free(x, y, VIA_D / 2 + CLEAR) and seg_free(px, py, x, y, 0.125):
+                if free(x, y, VIA_D / 2 + CLEAR, net) and seg_free(px, py, x, y, 0.125, net):
                     tr = pcbnew.PCB_TRACK(b)
                     tr.SetStart(pcbnew.VECTOR2I(mm(px), mm(py)))
                     tr.SetEnd(pcbnew.VECTOR2I(mm(x), mm(y)))
                     tr.SetWidth(mm(0.25))
                     tr.SetLayer(layer)
-                    tr.SetNet(gnd)
+                    tr.SetNet(nets[net])
                     b.Add(tr)
                     v = pcbnew.PCB_VIA(b)
                     v.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
                     v.SetViaType(pcbnew.VIATYPE_THROUGH)
                     v.SetWidth(mm(VIA_D))
                     v.SetDrill(mm(VIA_DRILL))
-                    v.SetNet(gnd)
+                    v.SetNet(nets[net])
                     v.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
                     b.Add(v)
-                    add_box(x - VIA_D / 2, y - VIA_D / 2, x + VIA_D / 2, y + VIA_D / 2)
-                    add_box(min(px, x) - 0.125, min(py, y) - 0.125, max(px, x) + 0.125, max(py, y) + 0.125)
-                    stubbed += 1
+                    add_box(x - VIA_D / 2 - CLEAR, y - VIA_D / 2 - CLEAR, x + VIA_D / 2 + CLEAR, y + VIA_D / 2 + CLEAR, None)     # a via blocks every net, its own too (hole to hole)
+                    add_box(min(px, x) - 0.125 - CLEAR, min(py, y) - 0.125 - CLEAR, max(px, x) + 0.125 + CLEAR, max(py, y) + 0.125 + CLEAR, net)
+                    stubbed[net] += 1
                     done = True
                     break
             if done:
                 break
         if not done:
-            unplaced.append(p.GetParentFootprint().GetReference() + ":" + p.GetNumber())
-    print(f"GND SMD pads with a stub and a via: {stubbed}; no room for: {len(unplaced)} {unplaced[:20]}")
+            unplaced.append(net + " " + p.GetParentFootprint().GetReference() + ":" + p.GetNumber())
+    print(f"SMD plane pads with a stub and a via: {dict(stubbed)}; no room for: {len(unplaced)} {unplaced[:30]}")
     pcbnew.SaveBoard(dst, b)
     print("saved", dst)
 
