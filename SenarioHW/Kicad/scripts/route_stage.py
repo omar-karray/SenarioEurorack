@@ -55,6 +55,16 @@ def prep(src, dst):
         q = it.GetBoundingBox()
         add_box(tomm(q.GetLeft()) - infl, tomm(q.GetTop()) - infl, tomm(q.GetRight()) + infl, tomm(q.GetBottom()) + infl, net)
 
+    # copper already on the board (routed stages): obstacles for the stubs; a plane pad that a track of its own net already touches needs no stub
+    own = defaultdict(list)
+    for t in b.GetTracks():
+        q = t.GetBoundingBox()
+        bx = (tomm(q.GetLeft()), tomm(q.GetTop()), tomm(q.GetRight()), tomm(q.GetBottom()))
+        if t.GetClass() == "PCB_VIA":
+            add_box(bx[0] - CLEAR, bx[1] - CLEAR, bx[2] + CLEAR, bx[3] + CLEAR, None)
+        else:
+            add_box(bx[0] - CLEAR, bx[1] - CLEAR, bx[2] + CLEAR, bx[3] + CLEAR, t.GetNetname())
+        own[t.GetNetname()].append(bx)
     plane_pads = []
     for p in b.GetPads():
         n = p.GetNetname()
@@ -63,6 +73,10 @@ def prep(src, dst):
         else:
             add_item(p, CLEAR, n)
         if n in nets and not p.HasHole():
+            q = p.GetBoundingBox()
+            pb = (tomm(q.GetLeft()), tomm(q.GetTop()), tomm(q.GetRight()), tomm(q.GetBottom()))
+            if any(g[2] > pb[0] - 0.01 and g[0] < pb[2] + 0.01 and g[3] > pb[1] - 0.01 and g[1] < pb[3] + 0.01 for g in own.get(n, ())):
+                continue
             plane_pads.append(p)
     for f in b.GetFootprints():
         for p in f.Pads():
