@@ -5,7 +5,7 @@
   route_stage.py dsn   board.kicad_pcb out.dsn STAGE           lock every track / via of the board (Freerouting must not rip them up), export the DSN, keep only the nets of STAGE
   route_stage.py ses   board.kicad_pcb in.ses out.kicad_pcb    import the stage's session into the board that exported the DSN
   route_stage.py nets  board.kicad_pcb STAGE                   print the nets that stay routable in the stage
-  route_stage.py ripup board.kicad_pcb out.kicad_pcb drc.json  remove the tracks / vias of the nets that are still open in that DRC report (for a second pass)
+  route_stage.py ripup board.kicad_pcb out.kicad_pcb drc.json [signals]  remove the tracks / vias of the nets still open in that DRC report (for a second pass); with `signals` only audio / signal nets, the rails stay
   route_stage.py fanout board.kicad_pcb out.kicad_pcb [drc.json]  fan-out stubs for fine-pitch pads: of the open nets in the DRC report, or (no report, step 0) of every connector contact
 
 STAGE = power (plane nets + rails) | audio (+ the audio / CV nets) | signals (everything); netroles.py says which net is which. The nets of a stage that is not asked for yet are removed from the DSN (their pads stay as obstacles).
@@ -159,11 +159,11 @@ def fanout(src, dst, drc_json=None, scope="connectors"):
     _stubs(src, dst, nets, ok, False, "fan-out")
 
 
-def ripup(src, dst, drc_json):
+def ripup(src, dst, drc_json, roles=("rail", "audio", "signal")):
     """remove the tracks and vias of every net that is still open (its fragments are dead ends the router has to work around): a second pass can then route the whole net again.
     The stubs stay (tracks of exactly stubplan.TRACK_W and the vias at their ends: fan-out and plane stubs): making them again after the audio tracks are there is what fails."""
     b = pcbnew.LoadBoard(src)
-    nets = {n for n in open_nets_from_drc(drc_json) if NR.role(n) != "plane"}
+    nets = {n for n in open_nets_from_drc(drc_json) if NR.role(n) in roles}      # roles: which kinds of net are ripped up ("signals" on the command line = audio and signal nets only: the rails stay)
     w = mm(SP.TRACK_W)
     stub_ends = set()
     for t in b.GetTracks():
@@ -260,7 +260,7 @@ if __name__ == "__main__":
         a4 = sys.argv[4] if len(sys.argv) > 4 else None
         fanout(sys.argv[2], sys.argv[3], None if a4 in (None, "connectors", "all") else a4, a4 if a4 in ("connectors", "all") else "connectors")
     elif mode == "ripup":
-        ripup(sys.argv[2], sys.argv[3], sys.argv[4])
+        ripup(sys.argv[2], sys.argv[3], sys.argv[4], ("audio", "signal") if len(sys.argv) > 5 and sys.argv[5] == "signals" else ("rail", "audio", "signal"))
     elif mode == "ses":
         ses(sys.argv[2], sys.argv[3], sys.argv[4])
     elif mode == "nets":
