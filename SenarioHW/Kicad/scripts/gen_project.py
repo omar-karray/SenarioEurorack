@@ -39,7 +39,11 @@ for n in sorted(fp_libs):
 lines.append(")")
 (out / "fp-lib-table").write_text("\n".join(lines) + "\n")
 pro = {"meta": {"filename": "Senario.kicad_pro", "version": 3}, "board": {"design_settings": {"rules": {"min_clearance": 0.15, "min_copper_edge_clearance": 0.3}}},
-       "net_settings": {"classes": [{"name": "Default", "clearance": 0.15, "track_width": 0.2, "via_diameter": 0.6, "via_drill": 0.3, "priority": 2147483647}], "meta": {"version": 3}},
+       "net_settings": {"classes": [{"name": "Default", "clearance": 0.15, "track_width": 0.2, "via_diameter": 0.6, "via_drill": 0.3, "priority": 2147483647},
+                                    {"name": "Power", "clearance": 0.2, "track_width": 0.5, "via_diameter": 0.8, "via_drill": 0.4, "priority": 1},
+                                    {"name": "Rail", "clearance": 0.15, "track_width": 0.3, "via_diameter": 0.6, "via_drill": 0.3, "priority": 2}],
+                        "netclass_patterns": [{"netclass": "Power", "pattern": pat} for pat in ("+12V", "-12V", "+5V", "+5V_LED", "+3V3A", "+12V_IN", "-12V_IN", "+12V_FB", "-12V_FB", "DSY_VIN", "+5V_USB", "-10V_REF")] + [{"netclass": "Rail", "pattern": "+3V3"}],
+                        "meta": {"version": 3}},
        "sheets": [], "text_variables": {"KICADLIBS": "${KIPRJMOD}/../../KicadLibs"}}
 (out / "Senario.kicad_pro").write_text(json.dumps(pro, indent=2) + "\n")
 # custom DRC rules (the USB-C is the D-14D since step 13: no locating holes, no waiver; the three rules for the D-15C are gone). The D-15C maker layout put each plated shell slot 0.15 mm from a locating hole (slot end 4.825, hole edge 4.96): a waiver for that one connector, NOT a fab approval: ask JLC

@@ -1,0 +1,4 @@
+# routing outputs are generated (scripts/run_stages.py): only this file and the README are kept in git
+*
+!.gitignore
+!README.md
